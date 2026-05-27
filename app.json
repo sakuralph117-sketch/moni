@@ -17,7 +17,8 @@
       "buildNumber": "1",
       "infoPlist": {
         "NSMicrophoneUsageDescription": "音声で支出を記録するためにマイクを使用します",
-        "NSSpeechRecognitionUsageDescription": "音声入力で支出を記録するために使用します"
+        "NSSpeechRecognitionUsageDescription": "音声入力で支出を記録するために使用します",
+        "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
