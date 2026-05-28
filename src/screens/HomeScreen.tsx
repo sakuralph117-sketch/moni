@@ -94,7 +94,7 @@ export default function HomeScreen() {
   const recentExpenses = expenses.slice(0, 5);
 
   return (
-    <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
+    <View style={styles.container}>
       {/* ヘッダー */}
       <LinearGradient colors={['#FF6CAB', '#FF9A8B']} style={styles.header}>
         <Text style={styles.headerTitle}>Moni 💰</Text>
@@ -123,27 +123,29 @@ export default function HomeScreen() {
       </TouchableOpacity>
 
       {/* 最近の記録 */}
-      {recentExpenses.length > 0 && (
-        <View style={styles.recentSection}>
-          <Text style={styles.sectionTitle}>最近の記録</Text>
-          {recentExpenses.map((expense) => {
-            const cat = CATEGORIES[expense.category as keyof typeof CATEGORIES] || CATEGORIES.other;
-            const date = new Date(expense.date);
-            return (
-              <View key={expense.id} style={styles.expenseItem}>
-                <Text style={styles.expenseIcon}>{cat.icon}</Text>
-                <View style={styles.expenseInfo}>
-                  <Text style={styles.expenseLabel}>{expense.label}</Text>
-                  <Text style={styles.expenseDate}>
-                    {date.getMonth() + 1}/{date.getDate()}
-                  </Text>
+      <ScrollView style={styles.scrollArea} showsVerticalScrollIndicator={false}>
+        {recentExpenses.length > 0 && (
+          <View style={styles.recentSection}>
+            <Text style={styles.sectionTitle}>最近の記録</Text>
+            {recentExpenses.map((expense) => {
+              const cat = CATEGORIES[expense.category as keyof typeof CATEGORIES] || CATEGORIES.other;
+              const date = new Date(expense.date);
+              return (
+                <View key={expense.id} style={styles.expenseItem}>
+                  <Text style={styles.expenseIcon}>{cat.icon}</Text>
+                  <View style={styles.expenseInfo}>
+                    <Text style={styles.expenseLabel}>{expense.label}</Text>
+                    <Text style={styles.expenseDate}>
+                      {date.getMonth() + 1}/{date.getDate()}
+                    </Text>
+                  </View>
+                  <Text style={styles.expenseAmount}>¥{expense.amount.toLocaleString()}</Text>
                 </View>
-                <Text style={styles.expenseAmount}>¥{expense.amount.toLocaleString()}</Text>
-              </View>
-            );
-          })}
-        </View>
-      )}
+              );
+            })}
+          </View>
+        )}
+      </ScrollView>
 
       {/* 入力モーダル */}
       <Modal visible={modalVisible} animationType="slide" transparent>
@@ -175,24 +177,25 @@ export default function HomeScreen() {
           </View>
         </KeyboardAvoidingView>
       </Modal>
-    </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FFF5F8' },
-  header: { padding: 30, paddingTop: 60, alignItems: 'center' },
-  headerTitle: { fontSize: 28, fontWeight: 'bold', color: '#fff' },
-  headerSubtitle: { fontSize: 14, color: 'rgba(255,255,255,0.8)', marginTop: 4 },
-  totalAmount: { fontSize: 48, fontWeight: 'bold', color: '#fff', marginTop: 10 },
-  daysLeft: { fontSize: 13, color: 'rgba(255,255,255,0.8)', marginTop: 4 },
-  commentBox: { flexDirection: 'row', alignItems: 'flex-start', margin: 16, marginTop: 20 },
-  commentIcon: { fontSize: 32, marginRight: 10 },
-  commentBubble: { flex: 1, backgroundColor: '#fff', borderRadius: 16, padding: 14, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 8, elevation: 3 },
-  commentText: { fontSize: 14, color: '#444', lineHeight: 20 },
-  recordButton: { marginHorizontal: 16, marginBottom: 20, borderRadius: 16, overflow: 'hidden' },
+  header: { padding: 20, paddingTop: 50, alignItems: 'center' },
+  headerTitle: { fontSize: 24, fontWeight: 'bold', color: '#fff' },
+  headerSubtitle: { fontSize: 13, color: 'rgba(255,255,255,0.8)', marginTop: 2 },
+  totalAmount: { fontSize: 40, fontWeight: 'bold', color: '#fff', marginTop: 6 },
+  daysLeft: { fontSize: 12, color: 'rgba(255,255,255,0.8)', marginTop: 2 },
+  commentBox: { flexDirection: 'row', alignItems: 'flex-start', margin: 16, marginTop: 16 },
+  commentIcon: { fontSize: 28, marginRight: 10 },
+  commentBubble: { flex: 1, backgroundColor: '#fff', borderRadius: 16, padding: 12, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 8, elevation: 3 },
+  commentText: { fontSize: 13, color: '#444', lineHeight: 18 },
+  recordButton: { marginHorizontal: 16, marginBottom: 16, borderRadius: 16, overflow: 'hidden' },
   recordButtonGradient: { padding: 18, alignItems: 'center' },
   recordButtonText: { fontSize: 18, fontWeight: 'bold', color: '#fff' },
+  scrollArea: { flex: 1 },
   recentSection: { marginHorizontal: 16, marginBottom: 30 },
   sectionTitle: { fontSize: 16, fontWeight: 'bold', color: '#333', marginBottom: 12 },
   expenseItem: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 12, padding: 14, marginBottom: 8, shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 4, elevation: 2 },
