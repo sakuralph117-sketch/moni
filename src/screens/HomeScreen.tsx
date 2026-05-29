@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View,
   Text,
@@ -12,7 +12,6 @@ import {
   Platform,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
-import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import { Expense } from '../types';
 import { addExpense, loadExpenses, getMonthlyTotal, getMonthlyExpenses } from '../utils/storage';
@@ -96,12 +95,12 @@ export default function HomeScreen() {
   return (
     <View style={styles.container}>
       {/* ヘッダー */}
-      <LinearGradient colors={['#FF6CAB', '#FF9A8B']} style={styles.header}>
+      <View style={styles.header}>
         <Text style={styles.headerTitle}>Moni 💰</Text>
         <Text style={styles.headerSubtitle}>{year}年{month}月</Text>
         <Text style={styles.totalAmount}>¥{monthlyTotal.toLocaleString()}</Text>
         <Text style={styles.daysLeft}>残り{daysLeft}日</Text>
-      </LinearGradient>
+      </View>
 
       {/* Moniのコメント */}
       <View style={styles.commentBox}>
@@ -117,9 +116,7 @@ export default function HomeScreen() {
         onPress={() => setModalVisible(true)}
         activeOpacity={0.8}
       >
-        <LinearGradient colors={['#FF6CAB', '#FF9A8B']} style={styles.recordButtonGradient}>
-          <Text style={styles.recordButtonText}>＋ 使ったお金を記録</Text>
-        </LinearGradient>
+        <Text style={styles.recordButtonText}>＋ 使ったお金を記録</Text>
       </TouchableOpacity>
 
       {/* 最近の記録 */}
@@ -167,9 +164,7 @@ export default function HomeScreen() {
               onSubmitEditing={handleRecord}
             />
             <TouchableOpacity style={styles.submitButton} onPress={handleRecord}>
-              <LinearGradient colors={['#FF6CAB', '#FF9A8B']} style={styles.submitButtonGradient}>
-                <Text style={styles.submitButtonText}>記録する ✓</Text>
-              </LinearGradient>
+              <Text style={styles.submitButtonText}>記録する ✓</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.cancelButton} onPress={() => { setModalVisible(false); setInputText(''); }}>
               <Text style={styles.cancelButtonText}>キャンセル</Text>
@@ -183,7 +178,7 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FFF5F8' },
-  header: { padding: 20, paddingTop: 50, alignItems: 'center' },
+  header: { padding: 20, paddingTop: 50, alignItems: 'center', backgroundColor: '#FF6CAB' },
   headerTitle: { fontSize: 24, fontWeight: 'bold', color: '#fff' },
   headerSubtitle: { fontSize: 13, color: 'rgba(255,255,255,0.8)', marginTop: 2 },
   totalAmount: { fontSize: 40, fontWeight: 'bold', color: '#fff', marginTop: 6 },
@@ -192,8 +187,7 @@ const styles = StyleSheet.create({
   commentIcon: { fontSize: 28, marginRight: 10 },
   commentBubble: { flex: 1, backgroundColor: '#fff', borderRadius: 16, padding: 12, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 8, elevation: 3 },
   commentText: { fontSize: 13, color: '#444', lineHeight: 18 },
-  recordButton: { marginHorizontal: 16, marginBottom: 16, borderRadius: 16, overflow: 'hidden' },
-  recordButtonGradient: { padding: 18, alignItems: 'center' },
+  recordButton: { marginHorizontal: 16, marginBottom: 16, borderRadius: 16, overflow: 'hidden', backgroundColor: '#FF6CAB', padding: 18, alignItems: 'center' },
   recordButtonText: { fontSize: 18, fontWeight: 'bold', color: '#fff' },
   scrollArea: { flex: 1 },
   recentSection: { marginHorizontal: 16, marginBottom: 30 },
@@ -209,8 +203,7 @@ const styles = StyleSheet.create({
   modalTitle: { fontSize: 20, fontWeight: 'bold', color: '#333', marginBottom: 8 },
   modalHint: { fontSize: 13, color: '#999', marginBottom: 16 },
   textInput: { borderWidth: 2, borderColor: '#FF6CAB', borderRadius: 12, padding: 14, fontSize: 16, color: '#333', marginBottom: 16 },
-  submitButton: { borderRadius: 12, overflow: 'hidden', marginBottom: 12 },
-  submitButtonGradient: { padding: 16, alignItems: 'center' },
+  submitButton: { borderRadius: 12, overflow: 'hidden', marginBottom: 12, backgroundColor: '#FF6CAB', padding: 16, alignItems: 'center' },
   submitButtonText: { fontSize: 16, fontWeight: 'bold', color: '#fff' },
   cancelButton: { alignItems: 'center', padding: 12 },
   cancelButtonText: { fontSize: 15, color: '#999' },
