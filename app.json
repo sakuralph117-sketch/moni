@@ -15,7 +15,7 @@
       "supportsTablet": false,
       "requiresFullScreen": true,
       "bundleIdentifier": "jp.moni.app",
-      "buildNumber": "4",
+      "buildNumber": "5",
       "infoPlist": {
         "NSMicrophoneUsageDescription": "音声で支出を記録するためにマイクを使用します",
         "NSSpeechRecognitionUsageDescription": "音声入力で支出を記録するために使用します",
