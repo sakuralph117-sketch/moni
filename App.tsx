@@ -2,7 +2,7 @@ import React from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { StatusBar } from 'expo-status-bar';
-import { Text } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 
 import HomeScreen from './src/screens/HomeScreen';
 import HistoryScreen from './src/screens/HistoryScreen';
@@ -20,12 +20,13 @@ export default function App() {
           tabBarStyle: {
             backgroundColor: '#fff',
             borderTopColor: '#f0f0f0',
+            borderTopWidth: 1,
             height: 85,
             paddingBottom: 20,
             paddingTop: 8,
           },
           tabBarActiveTintColor: '#FF6CAB',
-          tabBarInactiveTintColor: '#ccc',
+          tabBarInactiveTintColor: '#C0C0C0',
           tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
         }}
       >
@@ -34,7 +35,9 @@ export default function App() {
           component={HomeScreen}
           options={{
             tabBarLabel: 'ホーム',
-            tabBarIcon: ({ color }) => <Text style={{ fontSize: 22, color }}>🏠</Text>,
+            tabBarIcon: ({ color, size }) => (
+              <Ionicons name="home-outline" size={size ?? 24} color={color} />
+            ),
           }}
         />
         <Tab.Screen
@@ -42,7 +45,9 @@ export default function App() {
           component={HistoryScreen}
           options={{
             tabBarLabel: '記録',
-            tabBarIcon: ({ color }) => <Text style={{ fontSize: 22, color }}>📋</Text>,
+            tabBarIcon: ({ color, size }) => (
+              <Ionicons name="create-outline" size={size ?? 24} color={color} />
+            ),
           }}
         />
         <Tab.Screen
@@ -50,7 +55,9 @@ export default function App() {
           component={ReportScreen}
           options={{
             tabBarLabel: 'レポート',
-            tabBarIcon: ({ color }) => <Text style={{ fontSize: 22, color }}>📊</Text>,
+            tabBarIcon: ({ color, size }) => (
+              <Ionicons name="bar-chart-outline" size={size ?? 24} color={color} />
+            ),
           }}
         />
       </Tab.Navigator>

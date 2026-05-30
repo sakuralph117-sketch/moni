@@ -18,13 +18,15 @@ import { addExpense, loadExpenses, getMonthlyTotal, getMonthlyExpenses } from '.
 import { parseExpenseText } from '../utils/parseExpense';
 import { generateComment } from '../utils/aiComment';
 import { CATEGORIES } from '../constants/categories';
+import MoniRobot from '../components/MoniRobot';
+import CategoryIcon from '../components/CategoryIcon';
 
 export default function HomeScreen() {
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [monthlyTotal, setMonthlyTotal] = useState(0);
   const [modalVisible, setModalVisible] = useState(false);
   const [inputText, setInputText] = useState('');
-  const [moniComment, setMoniComment] = useState('使ったお金を記録してね！ボタンを押してみよう😊');
+  const [moniComment, setMoniComment] = useState('使ったお金を記録してね！\nボタンを押してみよう✨');
   const [lastAdded, setLastAdded] = useState<Expense | null>(null);
 
   const now = new Date();
@@ -94,46 +96,54 @@ export default function HomeScreen() {
 
   return (
     <View style={styles.container}>
-      {/* ヘッダー */}
+      {/* ─── ヘッダー ─── */}
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Moni 💰</Text>
-        <Text style={styles.headerSubtitle}>{year}年{month}月</Text>
-        <Text style={styles.totalAmount}>¥{monthlyTotal.toLocaleString()}</Text>
-        <Text style={styles.daysLeft}>残り{daysLeft}日</Text>
-      </View>
+        {/* Moniロゴ（手書き風） */}
+        <Text style={styles.logoText}>Moni</Text>
 
-      {/* Moniのコメント */}
-      <View style={styles.commentBox}>
-        <Text style={styles.commentIcon}>🤖</Text>
-        <View style={styles.commentBubble}>
-          <Text style={styles.commentText}>{moniComment}</Text>
+        {/* 金額 */}
+        <Text style={styles.totalAmount}>¥{monthlyTotal.toLocaleString()}</Text>
+        <Text style={styles.headerSubtitle}>{year}年{month}月</Text>
+        <Text style={styles.daysLeft}>残り{daysLeft}日</Text>
+
+        {/* ロボット + 吹き出し */}
+        <View style={styles.robotRow}>
+          <MoniRobot size={120} />
+          <View style={styles.commentBubble}>
+            <Text style={styles.commentText}>{moniComment}</Text>
+            {/* 吹き出しの三角 */}
+            <View style={styles.bubbleTail} />
+          </View>
         </View>
       </View>
 
-      {/* 記録ボタン */}
+      {/* ─── 記録ボタン ─── */}
       <TouchableOpacity
         style={styles.recordButton}
         onPress={() => setModalVisible(true)}
         activeOpacity={0.8}
       >
-        <Text style={styles.recordButtonText}>＋ 使ったお金を記録</Text>
+        <Text style={styles.recordButtonText}>＋  使ったお金を記録</Text>
       </TouchableOpacity>
 
-      {/* 最近の記録 */}
+      {/* ─── 最近の記録 ─── */}
       <ScrollView style={styles.scrollArea} showsVerticalScrollIndicator={false}>
         {recentExpenses.length > 0 && (
           <View style={styles.recentSection}>
-            <Text style={styles.sectionTitle}>最近の記録</Text>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>最近の支出</Text>
+              <Text style={styles.seeMore}>もっと見る ›</Text>
+            </View>
             {recentExpenses.map((expense) => {
               const cat = CATEGORIES[expense.category as keyof typeof CATEGORIES] || CATEGORIES.other;
               const date = new Date(expense.date);
               return (
                 <View key={expense.id} style={styles.expenseItem}>
-                  <Text style={styles.expenseIcon}>{cat.icon}</Text>
+                  <CategoryIcon category={cat} size={48} />
                   <View style={styles.expenseInfo}>
                     <Text style={styles.expenseLabel}>{expense.label}</Text>
                     <Text style={styles.expenseDate}>
-                      {date.getMonth() + 1}/{date.getDate()}
+                      {date.getMonth() + 1}月{date.getDate()}日
                     </Text>
                   </View>
                   <Text style={styles.expenseAmount}>¥{expense.amount.toLocaleString()}</Text>
@@ -142,9 +152,15 @@ export default function HomeScreen() {
             })}
           </View>
         )}
+
+        {recentExpenses.length === 0 && (
+          <View style={styles.emptyArea}>
+            <Text style={styles.emptyText}>まだ記録がないよ！{'\n'}上のボタンから記録してみよう✨</Text>
+          </View>
+        )}
       </ScrollView>
 
-      {/* 入力モーダル */}
+      {/* ─── 入力モーダル ─── */}
       <Modal visible={modalVisible} animationType="slide" transparent>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -166,7 +182,10 @@ export default function HomeScreen() {
             <TouchableOpacity style={styles.submitButton} onPress={handleRecord}>
               <Text style={styles.submitButtonText}>記録する ✓</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.cancelButton} onPress={() => { setModalVisible(false); setInputText(''); }}>
+            <TouchableOpacity
+              style={styles.cancelButton}
+              onPress={() => { setModalVisible(false); setInputText(''); }}
+            >
               <Text style={styles.cancelButtonText}>キャンセル</Text>
             </TouchableOpacity>
           </View>
@@ -178,32 +197,169 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FFF5F8' },
-  header: { padding: 20, paddingTop: 50, alignItems: 'center', backgroundColor: '#FF6CAB' },
-  headerTitle: { fontSize: 24, fontWeight: 'bold', color: '#fff' },
-  headerSubtitle: { fontSize: 13, color: 'rgba(255,255,255,0.8)', marginTop: 2 },
-  totalAmount: { fontSize: 40, fontWeight: 'bold', color: '#fff', marginTop: 6 },
-  daysLeft: { fontSize: 12, color: 'rgba(255,255,255,0.8)', marginTop: 2 },
-  commentBox: { flexDirection: 'row', alignItems: 'flex-start', margin: 16, marginTop: 16 },
-  commentIcon: { fontSize: 28, marginRight: 10 },
-  commentBubble: { flex: 1, backgroundColor: '#fff', borderRadius: 16, padding: 12, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 8, elevation: 3 },
-  commentText: { fontSize: 13, color: '#444', lineHeight: 18 },
-  recordButton: { marginHorizontal: 16, marginBottom: 16, borderRadius: 16, overflow: 'hidden', backgroundColor: '#FF6CAB', padding: 18, alignItems: 'center' },
-  recordButtonText: { fontSize: 18, fontWeight: 'bold', color: '#fff' },
+
+  // ─── ヘッダー ───
+  header: {
+    paddingTop: 54,
+    paddingBottom: 0,
+    alignItems: 'center',
+    backgroundColor: '#FF6CAB',
+    // 下部を白いカーブで切り抜く効果
+    borderBottomLeftRadius: 32,
+    borderBottomRightRadius: 32,
+    overflow: 'hidden',
+  },
+  logoText: {
+    fontSize: 36,
+    fontStyle: 'italic',
+    fontWeight: '800',
+    color: '#fff',
+    letterSpacing: 2,
+    marginBottom: 8,
+  },
+  totalAmount: {
+    fontSize: 48,
+    fontWeight: '800',
+    color: '#fff',
+    letterSpacing: -1,
+  },
+  headerSubtitle: {
+    fontSize: 14,
+    color: 'rgba(255,255,255,0.85)',
+    marginTop: 4,
+  },
+  daysLeft: {
+    fontSize: 13,
+    color: 'rgba(255,255,255,0.75)',
+    marginTop: 2,
+    marginBottom: 12,
+  },
+
+  // ─── ロボット + 吹き出し ───
+  robotRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    paddingHorizontal: 16,
+    paddingBottom: 0,
+    marginTop: 4,
+  },
+  commentBubble: {
+    flex: 1,
+    backgroundColor: '#fff',
+    borderRadius: 18,
+    padding: 14,
+    marginLeft: 12,
+    marginBottom: 20,
+    shadowColor: '#000',
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 4,
+    position: 'relative',
+  },
+  commentText: {
+    fontSize: 14,
+    color: '#444',
+    lineHeight: 20,
+  },
+  bubbleTail: {
+    position: 'absolute',
+    left: -8,
+    bottom: 16,
+    width: 0,
+    height: 0,
+    borderTopWidth: 7,
+    borderBottomWidth: 7,
+    borderRightWidth: 10,
+    borderTopColor: 'transparent',
+    borderBottomColor: 'transparent',
+    borderRightColor: '#fff',
+  },
+
+  // ─── 記録ボタン ───
+  recordButton: {
+    marginHorizontal: 16,
+    marginTop: 20,
+    marginBottom: 16,
+    borderRadius: 18,
+    backgroundColor: '#FF6CAB',
+    paddingVertical: 18,
+    alignItems: 'center',
+    shadowColor: '#FF6CAB',
+    shadowOpacity: 0.35,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 6,
+  },
+  recordButtonText: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#fff',
+    letterSpacing: 0.5,
+  },
+
+  // ─── 最近の記録 ───
   scrollArea: { flex: 1 },
   recentSection: { marginHorizontal: 16, marginBottom: 30 },
-  sectionTitle: { fontSize: 16, fontWeight: 'bold', color: '#333', marginBottom: 12 },
-  expenseItem: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 12, padding: 14, marginBottom: 8, shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 4, elevation: 2 },
-  expenseIcon: { fontSize: 24, marginRight: 12 },
-  expenseInfo: { flex: 1 },
-  expenseLabel: { fontSize: 14, color: '#333', fontWeight: '500' },
-  expenseDate: { fontSize: 12, color: '#999', marginTop: 2 },
-  expenseAmount: { fontSize: 16, fontWeight: 'bold', color: '#FF6CAB' },
+  sectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  sectionTitle: { fontSize: 16, fontWeight: 'bold', color: '#333' },
+  seeMore: { fontSize: 13, color: '#FF6CAB', fontWeight: '600' },
+  expenseItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 10,
+    shadowColor: '#000',
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  expenseInfo: { flex: 1, marginLeft: 12 },
+  expenseLabel: { fontSize: 15, color: '#333', fontWeight: '600' },
+  expenseDate: { fontSize: 12, color: '#999', marginTop: 3 },
+  expenseAmount: { fontSize: 17, fontWeight: 'bold', color: '#FF6CAB' },
+
+  // ─── 空状態 ───
+  emptyArea: { alignItems: 'center', marginTop: 40 },
+  emptyText: { fontSize: 15, color: '#bbb', textAlign: 'center', lineHeight: 24 },
+
+  // ─── モーダル ───
   modalOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.4)' },
-  modalContent: { backgroundColor: '#fff', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, paddingBottom: 40 },
+  modalContent: {
+    backgroundColor: '#fff',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    padding: 24,
+    paddingBottom: 44,
+  },
   modalTitle: { fontSize: 20, fontWeight: 'bold', color: '#333', marginBottom: 8 },
   modalHint: { fontSize: 13, color: '#999', marginBottom: 16 },
-  textInput: { borderWidth: 2, borderColor: '#FF6CAB', borderRadius: 12, padding: 14, fontSize: 16, color: '#333', marginBottom: 16 },
-  submitButton: { borderRadius: 12, overflow: 'hidden', marginBottom: 12, backgroundColor: '#FF6CAB', padding: 16, alignItems: 'center' },
+  textInput: {
+    borderWidth: 2,
+    borderColor: '#FF6CAB',
+    borderRadius: 14,
+    padding: 14,
+    fontSize: 16,
+    color: '#333',
+    marginBottom: 16,
+  },
+  submitButton: {
+    borderRadius: 14,
+    marginBottom: 12,
+    backgroundColor: '#FF6CAB',
+    paddingVertical: 16,
+    alignItems: 'center',
+    shadowColor: '#FF6CAB',
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 4,
+  },
   submitButtonText: { fontSize: 16, fontWeight: 'bold', color: '#fff' },
   cancelButton: { alignItems: 'center', padding: 12 },
   cancelButtonText: { fontSize: 15, color: '#999' },
