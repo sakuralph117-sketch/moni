@@ -12,9 +12,13 @@ import {
   Platform,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
+import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { Expense } from '../types';
-import { addExpense, loadExpenses, getMonthlyTotal, getMonthlyExpenses } from '../utils/storage';
+import {
+  addExpense, loadExpenses, getMonthlyTotal, getMonthlyExpenses,
+  loadBudget, saveBudget, deleteBudget,
+} from '../utils/storage';
 import { parseExpenseText } from '../utils/parseExpense';
 import { generateComment } from '../utils/aiComment';
 import { CATEGORIES } from '../constants/categories';
@@ -27,21 +31,34 @@ export default function HomeScreen() {
   const [modalVisible, setModalVisible] = useState(false);
   const [inputText, setInputText] = useState('');
   const [moniComment, setMoniComment] = useState('使ったお金を記録してね！\nボタンを押してみよう✨');
-  const [lastAdded, setLastAdded] = useState<Expense | null>(null);
 
+  // ─── 月切り替え ───
   const now = new Date();
-  const year = now.getFullYear();
-  const month = now.getMonth() + 1;
-  const daysInMonth = new Date(year, month, 0).getDate();
-  const today = now.getDate();
+  const [selectedYear, setSelectedYear] = useState(now.getFullYear());
+  const [selectedMonth, setSelectedMonth] = useState(now.getMonth() + 1);
+
+  // ─── 予算 ───
+  const [budget, setBudget] = useState<number | null>(null);
+  const [budgetModalVisible, setBudgetModalVisible] = useState(false);
+  const [budgetInput, setBudgetInput] = useState('');
+
+  const daysInMonth = new Date(selectedYear, selectedMonth, 0).getDate();
+  const today = selectedYear === now.getFullYear() && selectedMonth === now.getMonth() + 1
+    ? now.getDate()
+    : daysInMonth;
   const daysLeft = daysInMonth - today;
+
+  const isCurrentMonth =
+    selectedYear === now.getFullYear() && selectedMonth === now.getMonth() + 1;
 
   const loadData = useCallback(async () => {
     const all = await loadExpenses();
     setExpenses(all);
-    const total = getMonthlyTotal(all, year, month);
+    const total = getMonthlyTotal(all, selectedYear, selectedMonth);
     setMonthlyTotal(total);
-  }, [year, month]);
+    const b = await loadBudget(selectedYear, selectedMonth);
+    setBudget(b);
+  }, [selectedYear, selectedMonth]);
 
   useFocusEffect(
     useCallback(() => {
@@ -49,19 +66,35 @@ export default function HomeScreen() {
     }, [loadData])
   );
 
+  // ─── 月移動 ───
+  const goPrevMonth = () => {
+    if (selectedMonth === 1) {
+      setSelectedYear((y) => y - 1);
+      setSelectedMonth(12);
+    } else {
+      setSelectedMonth((m) => m - 1);
+    }
+  };
+
+  const goNextMonth = () => {
+    const nextYear = selectedMonth === 12 ? selectedYear + 1 : selectedYear;
+    const nextMonth = selectedMonth === 12 ? 1 : selectedMonth + 1;
+    if (nextYear > now.getFullYear() || (nextYear === now.getFullYear() && nextMonth > now.getMonth() + 1)) return;
+    setSelectedYear(nextYear);
+    setSelectedMonth(nextMonth);
+  };
+
+  // ─── 記録 ───
   const handleRecord = async () => {
     if (!inputText.trim()) {
       Alert.alert('入力してね', '金額を入力してください（例：コンビニ 500円）');
       return;
     }
-
     const { amount, label, category } = parseExpenseText(inputText);
-
     if (!amount || amount <= 0) {
       Alert.alert('金額が読み取れなかった💦', '「500円」や「コンビニ 800円」のように入力してね');
       return;
     }
-
     const expense: Expense = {
       id: Date.now().toString(),
       amount,
@@ -70,68 +103,147 @@ export default function HomeScreen() {
       date: new Date().toISOString(),
       createdAt: new Date().toISOString(),
     };
-
     const updated = await addExpense(expense);
-    const newTotal = getMonthlyTotal(updated, year, month);
-    const monthlyExpenses = getMonthlyExpenses(updated, year, month);
+    const newTotal = getMonthlyTotal(updated, selectedYear, selectedMonth);
+    const monthlyExpenses = getMonthlyExpenses(updated, selectedYear, selectedMonth);
 
-    const comment = generateComment({
+    // 予算超過チェック
+    let comment = generateComment({
       amount,
       label: label || 'その他',
       monthlyTotal: newTotal,
       monthlyCount: monthlyExpenses.length,
     });
+    if (budget && newTotal > budget) {
+      comment = `予算を超えちゃった😅\n今月は¥${newTotal.toLocaleString()}使ったよ`;
+    } else if (budget && newTotal > budget * 0.8) {
+      comment = `予算の80%を超えたよ！\nあと¥${(budget - newTotal).toLocaleString()}だよ`;
+    }
 
     setExpenses(updated);
     setMonthlyTotal(newTotal);
     setMoniComment(comment);
-    setLastAdded(expense);
     setInputText('');
     setModalVisible(false);
-
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
   };
 
-  const recentExpenses = expenses.slice(0, 5);
+  // ─── 予算保存 ───
+  const handleBudgetSave = async () => {
+    const val = parseInt(budgetInput.replace(/[^0-9]/g, ''), 10);
+    if (!val || val <= 0) {
+      Alert.alert('金額を入力してね', '例：30000');
+      return;
+    }
+    await saveBudget(selectedYear, selectedMonth, val);
+    setBudget(val);
+    setBudgetModalVisible(false);
+    setBudgetInput('');
+  };
+
+  const handleBudgetDelete = async () => {
+    Alert.alert('予算を削除する？', '', [
+      { text: 'キャンセル', style: 'cancel' },
+      {
+        text: '削除', style: 'destructive', onPress: async () => {
+          await deleteBudget(selectedYear, selectedMonth);
+          setBudget(null);
+          setBudgetModalVisible(false);
+        }
+      },
+    ]);
+  };
+
+  // 予算進捗率
+  const budgetPct = budget ? Math.min((monthlyTotal / budget) * 100, 100) : 0;
+  const budgetOver = budget ? monthlyTotal > budget : false;
+
+  const recentExpenses = getMonthlyExpenses(expenses, selectedYear, selectedMonth).slice(0, 5);
 
   return (
     <View style={styles.container}>
       {/* ─── ヘッダー ─── */}
       <View style={styles.header}>
-        {/* Moniロゴ（手書き風） */}
         <Text style={styles.logoText}>Moni</Text>
 
-        {/* 金額 */}
+        {/* 月切り替え */}
+        <View style={styles.monthSelector}>
+          <TouchableOpacity onPress={goPrevMonth} style={styles.arrowBtn}>
+            <Ionicons name="chevron-back" size={20} color="rgba(255,255,255,0.9)" />
+          </TouchableOpacity>
+          <Text style={styles.monthLabel}>{selectedYear}年{selectedMonth}月</Text>
+          <TouchableOpacity onPress={goNextMonth} style={styles.arrowBtn} disabled={isCurrentMonth}>
+            <Ionicons name="chevron-forward" size={20} color={isCurrentMonth ? 'rgba(255,255,255,0.3)' : 'rgba(255,255,255,0.9)'} />
+          </TouchableOpacity>
+        </View>
+
         <Text style={styles.totalAmount}>¥{monthlyTotal.toLocaleString()}</Text>
-        <Text style={styles.headerSubtitle}>{year}年{month}月</Text>
-        <Text style={styles.daysLeft}>残り{daysLeft}日</Text>
+
+        {/* 予算進捗バー */}
+        {budget ? (
+          <View style={styles.budgetArea}>
+            <View style={styles.budgetRow}>
+              <Text style={styles.budgetLabel}>予算 ¥{budget.toLocaleString()}</Text>
+              <TouchableOpacity onPress={() => { setBudgetInput(String(budget)); setBudgetModalVisible(true); }}>
+                <Text style={styles.budgetEditText}>変更</Text>
+              </TouchableOpacity>
+            </View>
+            <View style={styles.progressBg}>
+              <View style={[
+                styles.progressBar,
+                { width: `${budgetPct}%` },
+                budgetOver && styles.progressBarOver,
+              ]} />
+            </View>
+            <Text style={styles.budgetRemain}>
+              {budgetOver
+                ? `¥${(monthlyTotal - budget).toLocaleString()} オーバー`
+                : `残り ¥${(budget - monthlyTotal).toLocaleString()}`}
+            </Text>
+          </View>
+        ) : (
+          <TouchableOpacity
+            style={styles.setBudgetBtn}
+            onPress={() => setBudgetModalVisible(true)}
+          >
+            <Ionicons name="wallet-outline" size={14} color="rgba(255,255,255,0.85)" />
+            <Text style={styles.setBudgetText}>  予算を設定する</Text>
+          </TouchableOpacity>
+        )}
+
+        {isCurrentMonth && (
+          <Text style={styles.daysLeft}>残り{daysLeft}日</Text>
+        )}
 
         {/* ロボット + 吹き出し */}
         <View style={styles.robotRow}>
           <MoniRobot size={120} />
           <View style={styles.commentBubble}>
             <Text style={styles.commentText}>{moniComment}</Text>
-            {/* 吹き出しの三角 */}
             <View style={styles.bubbleTail} />
           </View>
         </View>
       </View>
 
-      {/* ─── 記録ボタン ─── */}
-      <TouchableOpacity
-        style={styles.recordButton}
-        onPress={() => setModalVisible(true)}
-        activeOpacity={0.8}
-      >
-        <Text style={styles.recordButtonText}>＋  使ったお金を記録</Text>
-      </TouchableOpacity>
+      {/* ─── 記録ボタン（当月のみ表示） ─── */}
+      {isCurrentMonth && (
+        <TouchableOpacity
+          style={styles.recordButton}
+          onPress={() => setModalVisible(true)}
+          activeOpacity={0.8}
+        >
+          <Text style={styles.recordButtonText}>＋  使ったお金を記録</Text>
+        </TouchableOpacity>
+      )}
 
       {/* ─── 最近の記録 ─── */}
       <ScrollView style={styles.scrollArea} showsVerticalScrollIndicator={false}>
-        {recentExpenses.length > 0 && (
+        {recentExpenses.length > 0 ? (
           <View style={styles.recentSection}>
             <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>最近の支出</Text>
+              <Text style={styles.sectionTitle}>
+                {isCurrentMonth ? '最近の支出' : `${selectedMonth}月の支出`}
+              </Text>
               <Text style={styles.seeMore}>もっと見る ›</Text>
             </View>
             {recentExpenses.map((expense) => {
@@ -151,11 +263,13 @@ export default function HomeScreen() {
               );
             })}
           </View>
-        )}
-
-        {recentExpenses.length === 0 && (
+        ) : (
           <View style={styles.emptyArea}>
-            <Text style={styles.emptyText}>まだ記録がないよ！{'\n'}上のボタンから記録してみよう✨</Text>
+            <Text style={styles.emptyText}>
+              {isCurrentMonth
+                ? 'まだ記録がないよ！\n上のボタンから記録してみよう✨'
+                : `${selectedYear}年${selectedMonth}月の記録はないよ`}
+            </Text>
           </View>
         )}
       </ScrollView>
@@ -191,6 +305,44 @@ export default function HomeScreen() {
           </View>
         </KeyboardAvoidingView>
       </Modal>
+
+      {/* ─── 予算設定モーダル ─── */}
+      <Modal visible={budgetModalVisible} animationType="slide" transparent>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.modalOverlay}
+        >
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>{selectedMonth}月の予算を設定</Text>
+            <Text style={styles.modalHint}>月の支出目標金額を入力してね</Text>
+            <TextInput
+              style={styles.textInput}
+              value={budgetInput}
+              onChangeText={setBudgetInput}
+              placeholder="例：30000"
+              placeholderTextColor="#ccc"
+              keyboardType="number-pad"
+              autoFocus
+              returnKeyType="done"
+              onSubmitEditing={handleBudgetSave}
+            />
+            <TouchableOpacity style={styles.submitButton} onPress={handleBudgetSave}>
+              <Text style={styles.submitButtonText}>設定する</Text>
+            </TouchableOpacity>
+            {budget && (
+              <TouchableOpacity style={styles.deleteBtn} onPress={handleBudgetDelete}>
+                <Text style={styles.deleteBtnText}>予算を削除する</Text>
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity
+              style={styles.cancelButton}
+              onPress={() => { setBudgetModalVisible(false); setBudgetInput(''); }}
+            >
+              <Text style={styles.cancelButtonText}>キャンセル</Text>
+            </TouchableOpacity>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </View>
   );
 }
@@ -198,13 +350,11 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FFF5F8' },
 
-  // ─── ヘッダー ───
   header: {
     paddingTop: 54,
     paddingBottom: 0,
     alignItems: 'center',
     backgroundColor: '#FF6CAB',
-    // 下部を白いカーブで切り抜く効果
     borderBottomLeftRadius: 32,
     borderBottomRightRadius: 32,
     overflow: 'hidden',
@@ -215,27 +365,88 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#fff',
     letterSpacing: 2,
-    marginBottom: 8,
+    marginBottom: 6,
   },
+
+  // ─── 月切り替え ───
+  monthSelector: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  arrowBtn: { paddingHorizontal: 12, paddingVertical: 4 },
+  monthLabel: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: 'rgba(255,255,255,0.9)',
+    minWidth: 100,
+    textAlign: 'center',
+  },
+
   totalAmount: {
     fontSize: 48,
     fontWeight: '800',
     color: '#fff',
     letterSpacing: -1,
+    marginTop: 2,
   },
-  headerSubtitle: {
-    fontSize: 14,
-    color: 'rgba(255,255,255,0.85)',
+
+  // ─── 予算エリア ───
+  budgetArea: {
+    width: '85%',
+    marginTop: 10,
+    marginBottom: 4,
+  },
+  budgetRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  budgetLabel: { fontSize: 12, color: 'rgba(255,255,255,0.85)' },
+  budgetEditText: { fontSize: 12, color: 'rgba(255,255,255,0.7)', textDecorationLine: 'underline' },
+  progressBg: {
+    height: 8,
+    backgroundColor: 'rgba(255,255,255,0.3)',
+    borderRadius: 4,
+    overflow: 'hidden',
+  },
+  progressBar: {
+    height: 8,
+    backgroundColor: '#fff',
+    borderRadius: 4,
+  },
+  progressBarOver: {
+    backgroundColor: '#FFD700',
+  },
+  budgetRemain: {
+    fontSize: 11,
+    color: 'rgba(255,255,255,0.8)',
     marginTop: 4,
+    textAlign: 'right',
   },
+  setBudgetBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 8,
+    paddingVertical: 4,
+    paddingHorizontal: 12,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.4)',
+  },
+  setBudgetText: {
+    fontSize: 12,
+    color: 'rgba(255,255,255,0.85)',
+  },
+
   daysLeft: {
     fontSize: 13,
     color: 'rgba(255,255,255,0.75)',
-    marginTop: 2,
-    marginBottom: 12,
+    marginTop: 6,
+    marginBottom: 4,
   },
 
-  // ─── ロボット + 吹き出し ───
   robotRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
@@ -256,11 +467,7 @@ const styles = StyleSheet.create({
     elevation: 4,
     position: 'relative',
   },
-  commentText: {
-    fontSize: 14,
-    color: '#444',
-    lineHeight: 20,
-  },
+  commentText: { fontSize: 14, color: '#444', lineHeight: 20 },
   bubbleTail: {
     position: 'absolute',
     left: -8,
@@ -275,7 +482,6 @@ const styles = StyleSheet.create({
     borderRightColor: '#fff',
   },
 
-  // ─── 記録ボタン ───
   recordButton: {
     marginHorizontal: 16,
     marginTop: 20,
@@ -290,14 +496,8 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     elevation: 6,
   },
-  recordButtonText: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#fff',
-    letterSpacing: 0.5,
-  },
+  recordButtonText: { fontSize: 18, fontWeight: 'bold', color: '#fff', letterSpacing: 0.5 },
 
-  // ─── 最近の記録 ───
   scrollArea: { flex: 1 },
   recentSection: { marginHorizontal: 16, marginBottom: 30 },
   sectionHeader: {
@@ -325,11 +525,9 @@ const styles = StyleSheet.create({
   expenseDate: { fontSize: 12, color: '#999', marginTop: 3 },
   expenseAmount: { fontSize: 17, fontWeight: 'bold', color: '#FF6CAB' },
 
-  // ─── 空状態 ───
   emptyArea: { alignItems: 'center', marginTop: 40 },
   emptyText: { fontSize: 15, color: '#bbb', textAlign: 'center', lineHeight: 24 },
 
-  // ─── モーダル ───
   modalOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.4)' },
   modalContent: {
     backgroundColor: '#fff',
@@ -361,6 +559,8 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   submitButtonText: { fontSize: 16, fontWeight: 'bold', color: '#fff' },
+  deleteBtn: { alignItems: 'center', padding: 10, marginBottom: 4 },
+  deleteBtnText: { fontSize: 14, color: '#FF6B6B' },
   cancelButton: { alignItems: 'center', padding: 12 },
   cancelButtonText: { fontSize: 15, color: '#999' },
 });

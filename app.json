@@ -15,7 +15,7 @@
       "supportsTablet": false,
       "requiresFullScreen": true,
       "bundleIdentifier": "jp.moni.app",
-      "buildNumber": "6",
+      "buildNumber": "7",
       "infoPlist": {
         "NSMicrophoneUsageDescription": "音声で支出を記録するためにマイクを使用します",
         "NSSpeechRecognitionUsageDescription": "音声入力で支出を記録するために使用します",
@@ -31,6 +31,15 @@
         "RECORD_AUDIO"
       ]
     },
+    "plugins": [
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "音声で支出を記録するためにマイクを使用します",
+          "speechRecognitionPermission": "音声入力で支出を記録するために使用します"
+        }
+      ]
+    ],
     "web": {
       "favicon": "./assets/favicon.png"
     },

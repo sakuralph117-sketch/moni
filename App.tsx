@@ -3,8 +3,10 @@ import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
+import { View, StyleSheet } from 'react-native';
 
 import HomeScreen from './src/screens/HomeScreen';
+import RecordScreen from './src/screens/RecordScreen';
 import HistoryScreen from './src/screens/HistoryScreen';
 import ReportScreen from './src/screens/ReportScreen';
 
@@ -41,12 +43,30 @@ export default function App() {
           }}
         />
         <Tab.Screen
+          name="Record"
+          component={RecordScreen}
+          options={{
+            tabBarLabel: '記録する',
+            tabBarIcon: ({ focused, size }) => (
+              // 中央の目立つ丸ボタン
+              <View style={[styles.recordTabIcon, focused && styles.recordTabIconActive]}>
+                <Ionicons
+                  name="mic"
+                  size={(size ?? 24) - 2}
+                  color={focused ? '#fff' : '#FF6CAB'}
+                />
+              </View>
+            ),
+            tabBarLabelStyle: { fontSize: 11, fontWeight: '700', color: '#FF6CAB' },
+          }}
+        />
+        <Tab.Screen
           name="History"
           component={HistoryScreen}
           options={{
-            tabBarLabel: '記録',
+            tabBarLabel: '記録一覧',
             tabBarIcon: ({ color, size }) => (
-              <Ionicons name="create-outline" size={size ?? 24} color={color} />
+              <Ionicons name="list-outline" size={size ?? 24} color={color} />
             ),
           }}
         />
@@ -64,3 +84,21 @@ export default function App() {
     </NavigationContainer>
   );
 }
+
+const styles = StyleSheet.create({
+  recordTabIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#FFE0F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 2,
+    borderWidth: 2,
+    borderColor: '#FF6CAB',
+  },
+  recordTabIconActive: {
+    backgroundColor: '#FF6CAB',
+    borderColor: '#FF6CAB',
+  },
+});
