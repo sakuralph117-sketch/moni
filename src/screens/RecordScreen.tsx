@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, TextInput,
-  Alert, Animated, Easing, ScrollView,
+  Alert, Animated, Easing, ScrollView, Dimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -14,6 +14,8 @@ import { parseExpenseText } from '../utils/parseExpense';
 import { CATEGORIES, CategoryConfig } from '../constants/categories';
 import { Expense } from '../types';
 import CategoryIcon from '../components/CategoryIcon';
+
+const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 type Props = {
   navigation?: any;
@@ -31,6 +33,9 @@ export default function RecordScreen({ navigation }: Props) {
   // ─── パルスアニメーション ───
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const pulseLoop = useRef<Animated.CompositeAnimation | null>(null);
+
+  // ─── 確定ボタン・カテゴリのフェードイン ───
+  const confirmAnim = useRef(new Animated.Value(0)).current;
 
   const startPulse = () => {
     pulseLoop.current = Animated.loop(
@@ -61,16 +66,31 @@ export default function RecordScreen({ navigation }: Props) {
     }).start();
   };
 
+  const showConfirm = () => {
+    Animated.spring(confirmAnim, {
+      toValue: 1,
+      useNativeDriver: true,
+      tension: 60,
+      friction: 8,
+    }).start();
+  };
+
+  const hideConfirm = () => {
+    confirmAnim.setValue(0);
+  };
+
   // ─── 音声認識イベント ───
   useSpeechRecognitionEvent('start', () => {
     setState('listening');
     startPulse();
+    hideConfirm();
   });
 
   useSpeechRecognitionEvent('end', () => {
     stopPulse();
     if (transcript) {
       setState('done');
+      showConfirm();
     } else {
       setState('idle');
     }
@@ -80,7 +100,6 @@ export default function RecordScreen({ navigation }: Props) {
     const text = event.results[0]?.transcript ?? '';
     setTranscript(text);
     setEditText(text);
-    // カテゴリを自動判定
     const { category } = parseExpenseText(text);
     setSelectedCategory(category);
   });
@@ -106,6 +125,7 @@ export default function RecordScreen({ navigation }: Props) {
     setTranscript('');
     setEditText('');
     setState('idle');
+    hideConfirm();
     ExpoSpeechRecognitionModule.start({
       lang: 'ja-JP',
       interimResults: true,
@@ -142,11 +162,11 @@ export default function RecordScreen({ navigation }: Props) {
     };
     await addExpense(expense);
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    // リセット
     setTranscript('');
     setEditText('');
     setSelectedCategory('other');
     setState('idle');
+    hideConfirm();
     Alert.alert('記録したよ！', `${label || 'その他'} ¥${amount.toLocaleString()} を記録しました`, [
       { text: 'OK' },
     ]);
@@ -155,12 +175,21 @@ export default function RecordScreen({ navigation }: Props) {
   const isListening = state === 'listening';
   const hasDraft = state === 'done' || (editText.length > 0);
 
+  // 確定ボタンのアニメーションスタイル
+  const confirmAnimStyle = {
+    opacity: confirmAnim,
+    transform: [
+      {
+        translateY: confirmAnim.interpolate({
+          inputRange: [0, 1],
+          outputRange: [20, 0],
+        }),
+      },
+    ],
+  };
+
   return (
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={styles.contentContainer}
-      keyboardShouldPersistTaps="handled"
-    >
+    <View style={styles.container}>
       {/* ─── ヘッダー ─── */}
       <View style={styles.header}>
         <Text style={styles.logoText}>Moni</Text>
@@ -175,7 +204,6 @@ export default function RecordScreen({ navigation }: Props) {
 
       {/* ─── マイクボタン ─── */}
       <View style={styles.micArea}>
-        {/* パルスリング */}
         <Animated.View
           style={[
             styles.pulseRing,
@@ -204,33 +232,38 @@ export default function RecordScreen({ navigation }: Props) {
           : 'マイクをタップして話す'}
       </Text>
 
-      {/* ─── 認識結果テキスト ─── */}
-      {(transcript || isListening) && (
-        <View style={styles.transcriptBox}>
-          <Text style={styles.transcriptLabel}>認識した内容</Text>
-          {isEditing ? (
-            <TextInput
-              style={styles.transcriptInput}
-              value={editText}
-              onChangeText={setEditText}
-              autoFocus
-              onBlur={() => setIsEditing(false)}
-              returnKeyType="done"
-            />
-          ) : (
-            <TouchableOpacity onPress={() => setIsEditing(true)} style={styles.transcriptRow}>
-              <Text style={styles.transcriptText}>
-                {editText || transcript || '　'}
-              </Text>
-              <Ionicons name="pencil-outline" size={18} color="#FF6CAB" />
-            </TouchableOpacity>
-          )}
-        </View>
-      )}
-
-      {/* ─── カテゴリ選択 ─── */}
+      {/* ─── 認識後エリア（確定ボタン＋認識結果＋カテゴリ）─── */}
       {hasDraft && (
-        <>
+        <Animated.View style={[styles.draftArea, confirmAnimStyle]}>
+          {/* 確定ボタン（マイクの直下に配置） */}
+          <TouchableOpacity style={styles.confirmBtn} onPress={handleConfirm}>
+            <Ionicons name="checkmark-circle" size={22} color="#fff" />
+            <Text style={styles.confirmBtnText}>  入力を確定する</Text>
+          </TouchableOpacity>
+
+          {/* 認識結果テキスト */}
+          <View style={styles.transcriptBox}>
+            <Text style={styles.transcriptLabel}>認識した内容</Text>
+            {isEditing ? (
+              <TextInput
+                style={styles.transcriptInput}
+                value={editText}
+                onChangeText={setEditText}
+                autoFocus
+                onBlur={() => setIsEditing(false)}
+                returnKeyType="done"
+              />
+            ) : (
+              <TouchableOpacity onPress={() => setIsEditing(true)} style={styles.transcriptRow}>
+                <Text style={styles.transcriptText}>
+                  {editText || transcript || '　'}
+                </Text>
+                <Ionicons name="pencil-outline" size={18} color="#FF6CAB" />
+              </TouchableOpacity>
+            )}
+          </View>
+
+          {/* カテゴリ選択（コンパクト） */}
           <Text style={styles.catTitle}>カテゴリを選択</Text>
           <View style={styles.catGrid}>
             {(Object.entries(CATEGORIES) as [string, CategoryConfig][]).map(([key, cat]) => (
@@ -245,7 +278,7 @@ export default function RecordScreen({ navigation }: Props) {
                 ]}
                 onPress={() => setSelectedCategory(key)}
               >
-                <CategoryIcon category={cat} size={44} />
+                <CategoryIcon category={cat} size={32} />
                 <Text style={[
                   styles.catItemLabel,
                   selectedCategory === key && { color: cat.color, fontWeight: '700' },
@@ -255,36 +288,29 @@ export default function RecordScreen({ navigation }: Props) {
               </TouchableOpacity>
             ))}
           </View>
-        </>
+        </Animated.View>
       )}
-
-      {/* ─── 確定ボタン ─── */}
-      {hasDraft && (
-        <TouchableOpacity style={styles.confirmBtn} onPress={handleConfirm}>
-          <Ionicons name="checkmark-circle" size={22} color="#fff" />
-          <Text style={styles.confirmBtnText}>  入力を確定する</Text>
-        </TouchableOpacity>
-      )}
-
-      <View style={{ height: 40 }} />
-    </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#FFF5F8' },
-  contentContainer: { alignItems: 'center', paddingBottom: 40 },
+  container: {
+    flex: 1,
+    backgroundColor: '#FFF5F8',
+    alignItems: 'center',
+  },
 
   // ─── ヘッダー ───
   header: {
     width: '100%',
     alignItems: 'center',
     paddingTop: 56,
-    paddingBottom: 16,
+    paddingBottom: 14,
     backgroundColor: '#FF6CAB',
     borderBottomLeftRadius: 32,
     borderBottomRightRadius: 32,
-    marginBottom: 24,
+    marginBottom: 18,
   },
   logoText: {
     fontSize: 28,
@@ -301,9 +327,9 @@ const styles = StyleSheet.create({
 
   // ─── ヒント ───
   hint: {
-    fontSize: 18,
+    fontSize: 17,
     color: '#333',
-    marginBottom: 28,
+    marginBottom: 20,
     textAlign: 'center',
   },
   hintBold: {
@@ -313,23 +339,23 @@ const styles = StyleSheet.create({
 
   // ─── マイク ───
   micArea: {
-    width: 140,
-    height: 140,
+    width: 120,
+    height: 120,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 16,
+    marginBottom: 12,
   },
   pulseRing: {
     position: 'absolute',
-    width: 140,
-    height: 140,
-    borderRadius: 70,
+    width: 120,
+    height: 120,
+    borderRadius: 60,
     backgroundColor: '#FF6CAB',
   },
   micButton: {
-    width: 90,
-    height: 90,
-    borderRadius: 45,
+    width: 84,
+    height: 84,
+    borderRadius: 42,
     backgroundColor: '#fff',
     alignItems: 'center',
     justifyContent: 'center',
@@ -348,77 +374,22 @@ const styles = StyleSheet.create({
 
   // ─── ステータス ───
   statusText: {
-    fontSize: 14,
+    fontSize: 13,
     color: '#aaa',
-    marginBottom: 20,
+    marginBottom: 12,
   },
   statusTextActive: {
     color: '#FF6CAB',
     fontWeight: '600',
   },
 
-  // ─── 認識結果 ───
-  transcriptBox: {
-    width: '88%',
-    backgroundColor: '#fff',
-    borderRadius: 18,
-    padding: 16,
-    marginBottom: 20,
-    shadowColor: '#000',
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 3,
-  },
-  transcriptLabel: { fontSize: 12, color: '#aaa', marginBottom: 6 },
-  transcriptRow: {
-    flexDirection: 'row',
+  // ─── 認識後エリア全体 ───
+  draftArea: {
+    width: '100%',
     alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  transcriptText: { fontSize: 20, color: '#333', fontWeight: '600', flex: 1 },
-  transcriptInput: {
-    fontSize: 20,
-    color: '#333',
-    fontWeight: '600',
-    borderBottomWidth: 2,
-    borderBottomColor: '#FF6CAB',
-    paddingBottom: 4,
   },
 
-  // ─── カテゴリ ───
-  catTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#333',
-    alignSelf: 'flex-start',
-    marginLeft: '6%',
-    marginBottom: 12,
-  },
-  catGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    width: '90%',
-    gap: 10,
-    marginBottom: 24,
-  },
-  catItem: {
-    width: '30%',
-    alignItems: 'center',
-    paddingVertical: 14,
-    borderRadius: 18,
-    borderWidth: 2,
-    borderColor: '#F0F0F0',
-    backgroundColor: '#fff',
-  },
-  catItemLabel: {
-    fontSize: 12,
-    color: '#555',
-    marginTop: 6,
-    fontWeight: '500',
-  },
-
-  // ─── 確定ボタン ───
+  // ─── 確定ボタン（マイクの直下） ───
   confirmBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -426,12 +397,77 @@ const styles = StyleSheet.create({
     width: '88%',
     backgroundColor: '#FF6CAB',
     borderRadius: 18,
-    paddingVertical: 18,
+    paddingVertical: 15,
+    marginBottom: 14,
     shadowColor: '#FF6CAB',
     shadowOpacity: 0.35,
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 4 },
     elevation: 6,
   },
-  confirmBtnText: { fontSize: 18, fontWeight: 'bold', color: '#fff' },
+  confirmBtnText: { fontSize: 17, fontWeight: 'bold', color: '#fff' },
+
+  // ─── 認識結果 ───
+  transcriptBox: {
+    width: '88%',
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 14,
+    shadowColor: '#000',
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+  transcriptLabel: { fontSize: 11, color: '#aaa', marginBottom: 4 },
+  transcriptRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  transcriptText: { fontSize: 19, color: '#333', fontWeight: '600', flex: 1 },
+  transcriptInput: {
+    fontSize: 19,
+    color: '#333',
+    fontWeight: '600',
+    borderBottomWidth: 2,
+    borderBottomColor: '#FF6CAB',
+    paddingBottom: 4,
+  },
+
+  // ─── カテゴリ（コンパクト） ───
+  catTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#333',
+    alignSelf: 'flex-start',
+    marginLeft: '6%',
+    marginBottom: 8,
+  },
+  catGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    width: '92%',
+    gap: 8,
+    marginBottom: 8,
+  },
+  catItem: {
+    width: '13%',
+    minWidth: 48,
+    alignItems: 'center',
+    paddingVertical: 8,
+    paddingHorizontal: 4,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: '#F0F0F0',
+    backgroundColor: '#fff',
+  },
+  catItemLabel: {
+    fontSize: 10,
+    color: '#555',
+    marginTop: 3,
+    fontWeight: '500',
+    textAlign: 'center',
+  },
 });
