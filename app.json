@@ -45,6 +45,9 @@
     },
     "sdkVersion": "54.0.0",
     "newArchEnabled": false,
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
     "extra": {
       "eas": {
         "projectId": "e4937d76-8065-45cd-a8ee-60daf3cd67ff"
