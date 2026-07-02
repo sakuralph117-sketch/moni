@@ -5,12 +5,15 @@ import {
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { loadExpenses, getMonthlyTotal, getMonthlyExpenses } from '../utils/storage';
-import { CATEGORIES } from '../constants/categories';
+import { useCategories } from '../context/CategoryContext';
 import { Expense } from '../types';
 import CategoryIcon from '../components/CategoryIcon';
+import ManageCategoriesModal from '../components/ManageCategoriesModal';
 
 export default function ReportScreen() {
+  const { getCategory } = useCategories();
   const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [manageOpen, setManageOpen] = useState(false);
 
   const now = new Date();
   const [selectedYear, setSelectedYear] = useState(now.getFullYear());
@@ -78,6 +81,9 @@ export default function ReportScreen() {
     <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
       {/* ─── ヘッダー ─── */}
       <View style={styles.header}>
+        <TouchableOpacity style={styles.gearBtn} onPress={() => setManageOpen(true)}>
+          <Ionicons name="settings-outline" size={22} color="#FF6CAB" />
+        </TouchableOpacity>
         <Text style={styles.headerTitle}>月次レポート</Text>
 
         {/* 月切り替え */}
@@ -160,7 +166,7 @@ export default function ReportScreen() {
             <Text style={styles.sectionTitle}>  カテゴリ別支出</Text>
           </View>
           {sortedCategories.map(([key, amount]) => {
-            const cat = CATEGORIES[key as keyof typeof CATEGORIES] || CATEGORIES.other;
+            const cat = getCategory(key);
             const pct = total > 0 ? Math.round((amount / total) * 100) : 0;
             return (
               <View key={key} style={styles.categoryRow}>
@@ -199,6 +205,8 @@ export default function ReportScreen() {
       )}
 
       <View style={{ height: 40 }} />
+
+      <ManageCategoriesModal visible={manageOpen} onClose={() => setManageOpen(false)} />
     </ScrollView>
   );
 }
@@ -221,6 +229,13 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     color: '#333',
     marginBottom: 14,
+  },
+  gearBtn: {
+    position: 'absolute',
+    right: 16,
+    top: 54,
+    padding: 8,
+    zIndex: 10,
   },
   monthSelector: {
     flexDirection: 'row',

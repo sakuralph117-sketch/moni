@@ -9,11 +9,13 @@ import HomeScreen from './src/screens/HomeScreen';
 import RecordScreen from './src/screens/RecordScreen';
 import HistoryScreen from './src/screens/HistoryScreen';
 import ReportScreen from './src/screens/ReportScreen';
+import { CategoryProvider } from './src/context/CategoryContext';
 
 const Tab = createBottomTabNavigator();
 
 export default function App() {
   return (
+    <CategoryProvider>
     <NavigationContainer>
       <StatusBar style="light" />
       <Tab.Navigator
@@ -82,6 +84,7 @@ export default function App() {
         />
       </Tab.Navigator>
     </NavigationContainer>
+    </CategoryProvider>
   );
 }
 

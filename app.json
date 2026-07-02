@@ -2,7 +2,7 @@
   "expo": {
     "name": "Moni",
     "slug": "moni",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -15,7 +15,7 @@
       "supportsTablet": false,
       "requiresFullScreen": true,
       "bundleIdentifier": "jp.moni.app",
-      "buildNumber": "10",
+      "buildNumber": "11",
       "infoPlist": {
         "NSMicrophoneUsageDescription": "音声で支出を記録するためにマイクを使用します",
         "NSSpeechRecognitionUsageDescription": "音声入力で支出を記録するために使用します",

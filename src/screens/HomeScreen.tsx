@@ -21,15 +21,22 @@ import {
 } from '../utils/storage';
 import { parseExpenseText } from '../utils/parseExpense';
 import { generateComment } from '../utils/aiComment';
-import { CATEGORIES } from '../constants/categories';
+import { useCategories } from '../context/CategoryContext';
 import MoniRobot from '../components/MoniRobot';
 import CategoryIcon from '../components/CategoryIcon';
+import CategorySelector from '../components/CategorySelector';
+import CategoryEditorModal from '../components/CategoryEditorModal';
+import DatePickerField from '../components/DatePickerField';
 
-export default function HomeScreen() {
+export default function HomeScreen({ navigation }: any) {
+  const { categories, getCategory, addCategory } = useCategories();
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [monthlyTotal, setMonthlyTotal] = useState(0);
   const [modalVisible, setModalVisible] = useState(false);
   const [inputText, setInputText] = useState('');
+  const [inputCategory, setInputCategory] = useState('other');
+  const [inputDate, setInputDate] = useState(new Date().toISOString());
+  const [catEditorOpen, setCatEditorOpen] = useState(false);
   const [moniComment, setMoniComment] = useState('使ったお金を記録してね！\nボタンを押してみよう✨');
 
   // ─── 月切り替え ───
@@ -90,7 +97,7 @@ export default function HomeScreen() {
       Alert.alert('入力してね', '金額を入力してください（例：コンビニ 500円）');
       return;
     }
-    const { amount, label, category } = parseExpenseText(inputText);
+    const { amount, label } = parseExpenseText(inputText, categories);
     if (!amount || amount <= 0) {
       Alert.alert('金額が読み取れなかった💦', '「500円」や「コンビニ 800円」のように入力してね');
       return;
@@ -99,8 +106,8 @@ export default function HomeScreen() {
       id: Date.now().toString(),
       amount,
       label: label || 'その他',
-      category,
-      date: new Date().toISOString(),
+      category: inputCategory,
+      date: inputDate, // ← 選択された日付
       createdAt: new Date().toISOString(),
     };
     const updated = await addExpense(expense);
@@ -124,8 +131,30 @@ export default function HomeScreen() {
     setMonthlyTotal(newTotal);
     setMoniComment(comment);
     setInputText('');
+    setInputCategory('other');
+    setInputDate(new Date().toISOString());
     setModalVisible(false);
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+  };
+
+  // 入力テキストが変わるたびカテゴリを自動推定（ユーザーは上書き可）
+  const handleInputChange = (text: string) => {
+    setInputText(text);
+    const { category } = parseExpenseText(text, categories);
+    setInputCategory(category);
+  };
+
+  const openRecordModal = () => {
+    setInputText('');
+    setInputCategory('other');
+    setInputDate(new Date().toISOString());
+    setModalVisible(true);
+  };
+
+  const handleAddCategory = async (data: { label: string; ionicon: string; color: string; bgColor: string }) => {
+    const cat = await addCategory({ ...data, icon: '🏷️' });
+    setInputCategory(cat.key);
+    setCatEditorOpen(false);
   };
 
   // ─── 予算保存 ───
@@ -229,7 +258,7 @@ export default function HomeScreen() {
       {isCurrentMonth && (
         <TouchableOpacity
           style={styles.recordButton}
-          onPress={() => setModalVisible(true)}
+          onPress={openRecordModal}
           activeOpacity={0.8}
         >
           <Text style={styles.recordButtonText}>＋  使ったお金を記録</Text>
@@ -244,10 +273,12 @@ export default function HomeScreen() {
               <Text style={styles.sectionTitle}>
                 {isCurrentMonth ? '最近の支出' : `${selectedMonth}月の支出`}
               </Text>
-              <Text style={styles.seeMore}>もっと見る ›</Text>
+              <TouchableOpacity onPress={() => navigation?.navigate('History')}>
+                <Text style={styles.seeMore}>もっと見る ›</Text>
+              </TouchableOpacity>
             </View>
             {recentExpenses.map((expense) => {
-              const cat = CATEGORIES[expense.category as keyof typeof CATEGORIES] || CATEGORIES.other;
+              const cat = getCategory(expense.category);
               const date = new Date(expense.date);
               return (
                 <View key={expense.id} style={styles.expenseItem}>
@@ -281,27 +312,45 @@ export default function HomeScreen() {
           style={styles.modalOverlay}
         >
           <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>何に使ったか教えて！</Text>
-            <Text style={styles.modalHint}>例：「コンビニ 500円」「ランチ 850円」「薬局 1000円」</Text>
-            <TextInput
-              style={styles.textInput}
-              value={inputText}
-              onChangeText={setInputText}
-              placeholder="ここに入力してね"
-              placeholderTextColor="#ccc"
-              autoFocus
-              returnKeyType="done"
-              onSubmitEditing={handleRecord}
-            />
-            <TouchableOpacity style={styles.submitButton} onPress={handleRecord}>
-              <Text style={styles.submitButtonText}>記録する ✓</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.cancelButton}
-              onPress={() => { setModalVisible(false); setInputText(''); }}
-            >
-              <Text style={styles.cancelButtonText}>キャンセル</Text>
-            </TouchableOpacity>
+            <ScrollView showsVerticalScrollIndicator={false}>
+              <Text style={styles.modalTitle}>何に使ったか教えて！</Text>
+              <Text style={styles.modalHint}>例：「コンビニ 500円」「ランチ 850円」「薬局 1000円」</Text>
+              <TextInput
+                style={styles.textInput}
+                value={inputText}
+                onChangeText={handleInputChange}
+                placeholder="ここに入力してね"
+                placeholderTextColor="#ccc"
+                autoFocus
+                returnKeyType="done"
+                onSubmitEditing={handleRecord}
+              />
+
+              <Text style={styles.modalLabel}>日付</Text>
+              <View style={{ marginBottom: 16 }}>
+                <DatePickerField value={inputDate} onChange={setInputDate} />
+              </View>
+
+              <Text style={styles.modalLabel}>カテゴリ</Text>
+              <View style={{ marginBottom: 18 }}>
+                <CategorySelector
+                  categories={categories}
+                  selectedKey={inputCategory}
+                  onSelect={setInputCategory}
+                  onAddPress={() => setCatEditorOpen(true)}
+                />
+              </View>
+
+              <TouchableOpacity style={styles.submitButton} onPress={handleRecord}>
+                <Text style={styles.submitButtonText}>記録する ✓</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.cancelButton}
+                onPress={() => { setModalVisible(false); setInputText(''); }}
+              >
+                <Text style={styles.cancelButtonText}>キャンセル</Text>
+              </TouchableOpacity>
+            </ScrollView>
           </View>
         </KeyboardAvoidingView>
       </Modal>
@@ -343,6 +392,14 @@ export default function HomeScreen() {
           </View>
         </KeyboardAvoidingView>
       </Modal>
+
+      {/* ─── カテゴリ追加モーダル ─── */}
+      <CategoryEditorModal
+        visible={catEditorOpen}
+        target={null}
+        onClose={() => setCatEditorOpen(false)}
+        onSave={handleAddCategory}
+      />
     </View>
   );
 }
@@ -535,9 +592,11 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 28,
     padding: 24,
     paddingBottom: 44,
+    maxHeight: '90%',
   },
   modalTitle: { fontSize: 20, fontWeight: 'bold', color: '#333', marginBottom: 8 },
   modalHint: { fontSize: 13, color: '#999', marginBottom: 16 },
+  modalLabel: { fontSize: 13, color: '#999', marginBottom: 8, marginTop: 4, fontWeight: '600' },
   textInput: {
     borderWidth: 2,
     borderColor: '#FF6CAB',

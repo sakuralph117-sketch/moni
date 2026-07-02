@@ -11,73 +11,51 @@ import {
 } from 'expo-speech-recognition';
 import { addExpense } from '../utils/storage';
 import { parseExpenseText } from '../utils/parseExpense';
-import { CATEGORIES, CategoryConfig } from '../constants/categories';
 import { Expense } from '../types';
-import CategoryIcon from '../components/CategoryIcon';
+import { useCategories } from '../context/CategoryContext';
+import CategorySelector from '../components/CategorySelector';
+import CategoryEditorModal from '../components/CategoryEditorModal';
+import DatePickerField from '../components/DatePickerField';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
-type Props = {
-  navigation?: any;
-};
-
+type Props = { navigation?: any };
 type RecordState = 'idle' | 'listening' | 'done';
 
 export default function RecordScreen({ navigation }: Props) {
+  const { categories, addCategory } = useCategories();
+
   const [state, setState] = useState<RecordState>('idle');
   const [transcript, setTranscript] = useState('');
   const [editText, setEditText] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('other');
   const [isEditing, setIsEditing] = useState(false);
+  const [date, setDate] = useState(new Date().toISOString());
+  const [catEditorOpen, setCatEditorOpen] = useState(false);
+  const [savedFlash, setSavedFlash] = useState(false);
 
   // ─── パルスアニメーション ───
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const pulseLoop = useRef<Animated.CompositeAnimation | null>(null);
-
-  // ─── 確定ボタン・カテゴリのフェードイン ───
   const confirmAnim = useRef(new Animated.Value(0)).current;
 
   const startPulse = () => {
     pulseLoop.current = Animated.loop(
       Animated.sequence([
-        Animated.timing(pulseAnim, {
-          toValue: 1.25,
-          duration: 700,
-          easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
-        }),
-        Animated.timing(pulseAnim, {
-          toValue: 1,
-          duration: 700,
-          easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
-        }),
+        Animated.timing(pulseAnim, { toValue: 1.25, duration: 700, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+        Animated.timing(pulseAnim, { toValue: 1, duration: 700, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
       ])
     );
     pulseLoop.current.start();
   };
-
   const stopPulse = () => {
     pulseLoop.current?.stop();
-    Animated.timing(pulseAnim, {
-      toValue: 1,
-      duration: 200,
-      useNativeDriver: true,
-    }).start();
+    Animated.timing(pulseAnim, { toValue: 1, duration: 200, useNativeDriver: true }).start();
   };
-
   const showConfirm = () => {
-    Animated.spring(confirmAnim, {
-      toValue: 1,
-      useNativeDriver: true,
-      tension: 60,
-      friction: 8,
-    }).start();
+    Animated.spring(confirmAnim, { toValue: 1, useNativeDriver: true, tension: 60, friction: 8 }).start();
   };
-
-  const hideConfirm = () => {
-    confirmAnim.setValue(0);
-  };
+  const hideConfirm = () => { confirmAnim.setValue(0); };
 
   // ─── 音声認識イベント ───
   useSpeechRecognitionEvent('start', () => {
@@ -85,25 +63,18 @@ export default function RecordScreen({ navigation }: Props) {
     startPulse();
     hideConfirm();
   });
-
   useSpeechRecognitionEvent('end', () => {
     stopPulse();
-    if (transcript) {
-      setState('done');
-      showConfirm();
-    } else {
-      setState('idle');
-    }
+    if (transcript) { setState('done'); showConfirm(); }
+    else { setState('idle'); }
   });
-
   useSpeechRecognitionEvent('result', (event) => {
     const text = event.results[0]?.transcript ?? '';
     setTranscript(text);
     setEditText(text);
-    const { category } = parseExpenseText(text);
+    const { category } = parseExpenseText(text, categories);
     setSelectedCategory(category);
   });
-
   useSpeechRecognitionEvent('error', (event) => {
     stopPulse();
     setState('idle');
@@ -112,29 +83,21 @@ export default function RecordScreen({ navigation }: Props) {
     }
   });
 
-  // ─── マイク開始 ───
   const handleStartListening = async () => {
     const result = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
     if (!result.granted) {
-      Alert.alert(
-        'マイクの許可が必要です',
-        '設定アプリ → Moni → マイク をオンにしてください'
-      );
+      Alert.alert('マイクの許可が必要です', '設定アプリ → Moni → マイク をオンにしてください');
       return;
     }
     setTranscript('');
     setEditText('');
     setState('idle');
+    setSavedFlash(false);
     hideConfirm();
-    ExpoSpeechRecognitionModule.start({
-      lang: 'ja-JP',
-      interimResults: true,
-      continuous: false,
-    });
+    ExpoSpeechRecognitionModule.start({ lang: 'ja-JP', interimResults: true, continuous: false });
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
   };
 
-  // ─── マイク停止 ───
   const handleStopListening = () => {
     ExpoSpeechRecognitionModule.stop();
     stopPulse();
@@ -147,7 +110,7 @@ export default function RecordScreen({ navigation }: Props) {
       Alert.alert('入力してね', '音声で話すか、テキストを入力してください');
       return;
     }
-    const { amount, label } = parseExpenseText(text);
+    const { amount, label } = parseExpenseText(text, categories);
     if (!amount || amount <= 0) {
       Alert.alert('金額が読み取れなかった💦', '「コンビニ 500円」のように話してみてね');
       return;
@@ -157,35 +120,36 @@ export default function RecordScreen({ navigation }: Props) {
       amount,
       label: label || 'その他',
       category: selectedCategory,
-      date: new Date().toISOString(),
+      date, // ← 選択された日付
       createdAt: new Date().toISOString(),
     };
     await addExpense(expense);
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+
+    // 画面遷移せず、その場でリセット→続けて入力できる
     setTranscript('');
     setEditText('');
     setSelectedCategory('other');
+    setDate(new Date().toISOString());
     setState('idle');
     hideConfirm();
-    Alert.alert('記録したよ！', `${label || 'その他'} ¥${amount.toLocaleString()} を記録しました`, [
-      { text: 'OK' },
-    ]);
+    setSavedFlash(true);
+    setTimeout(() => setSavedFlash(false), 2000);
+  };
+
+  // ─── カテゴリ追加 ───
+  const handleAddCategory = async (data: { label: string; ionicon: string; color: string; bgColor: string }) => {
+    const cat = await addCategory({ ...data, icon: '🏷️' });
+    setSelectedCategory(cat.key);
+    setCatEditorOpen(false);
   };
 
   const isListening = state === 'listening';
   const hasDraft = state === 'done' || (editText.length > 0);
 
-  // 確定ボタンのアニメーションスタイル
   const confirmAnimStyle = {
     opacity: confirmAnim,
-    transform: [
-      {
-        translateY: confirmAnim.interpolate({
-          inputRange: [0, 1],
-          outputRange: [20, 0],
-        }),
-      },
-    ],
+    transform: [{ translateY: confirmAnim.interpolate({ inputRange: [0, 1], outputRange: [20, 0] }) }],
   };
 
   return (
@@ -196,112 +160,106 @@ export default function RecordScreen({ navigation }: Props) {
         <Text style={styles.headerSub}>支出を入力</Text>
       </View>
 
-      {/* ─── ヒント ─── */}
-      <Text style={styles.hint}>
-        <Text style={styles.hintBold}>「コンビニ 500円」</Text>
-        <Text>と話すだけ！</Text>
-      </Text>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
+        {/* ─── ヒント ─── */}
+        <Text style={styles.hint}>
+          <Text style={styles.hintBold}>「コンビニ 500円」</Text>
+          <Text>と話すだけ！</Text>
+        </Text>
 
-      {/* ─── マイクボタン ─── */}
-      <View style={styles.micArea}>
-        <Animated.View
-          style={[
-            styles.pulseRing,
-            { transform: [{ scale: pulseAnim }], opacity: isListening ? 0.35 : 0 },
-          ]}
-        />
-        <TouchableOpacity
-          style={[styles.micButton, isListening && styles.micButtonActive]}
-          onPress={isListening ? handleStopListening : handleStartListening}
-          activeOpacity={0.85}
-        >
-          <Ionicons
-            name={isListening ? 'stop' : 'mic'}
-            size={40}
-            color={isListening ? '#fff' : '#FF6CAB'}
+        {/* ─── マイクボタン ─── */}
+        <View style={styles.micArea}>
+          <Animated.View
+            style={[styles.pulseRing, { transform: [{ scale: pulseAnim }], opacity: isListening ? 0.35 : 0 }]}
           />
-        </TouchableOpacity>
-      </View>
-
-      {/* ─── 状態テキスト ─── */}
-      <Text style={[styles.statusText, isListening && styles.statusTextActive]}>
-        {isListening
-          ? '音声を認識中...'
-          : hasDraft
-          ? 'タップして再録音'
-          : 'マイクをタップして話す'}
-      </Text>
-
-      {/* ─── 認識後エリア（確定ボタン＋認識結果＋カテゴリ）─── */}
-      {hasDraft && (
-        <Animated.View style={[styles.draftArea, confirmAnimStyle]}>
-          {/* 確定ボタン（マイクの直下に配置） */}
-          <TouchableOpacity style={styles.confirmBtn} onPress={handleConfirm}>
-            <Ionicons name="checkmark-circle" size={22} color="#fff" />
-            <Text style={styles.confirmBtnText}>  入力を確定する</Text>
+          <TouchableOpacity
+            style={[styles.micButton, isListening && styles.micButtonActive]}
+            onPress={isListening ? handleStopListening : handleStartListening}
+            activeOpacity={0.85}
+          >
+            <Ionicons name={isListening ? 'stop' : 'mic'} size={40} color={isListening ? '#fff' : '#FF6CAB'} />
           </TouchableOpacity>
+        </View>
 
-          {/* 認識結果テキスト */}
-          <View style={styles.transcriptBox}>
-            <Text style={styles.transcriptLabel}>認識した内容</Text>
-            {isEditing ? (
-              <TextInput
-                style={styles.transcriptInput}
-                value={editText}
-                onChangeText={setEditText}
-                autoFocus
-                onBlur={() => setIsEditing(false)}
-                returnKeyType="done"
+        {/* ─── 状態テキスト / 保存フラッシュ ─── */}
+        {savedFlash ? (
+          <View style={styles.savedFlash}>
+            <Ionicons name="checkmark-circle" size={18} color="#4ECDC4" />
+            <Text style={styles.savedFlashText}>  記録したよ！続けて入力できるよ</Text>
+          </View>
+        ) : (
+          <Text style={[styles.statusText, isListening && styles.statusTextActive]}>
+            {isListening ? '音声を認識中...' : hasDraft ? 'タップして再録音' : 'マイクをタップして話す'}
+          </Text>
+        )}
+
+        {/* ─── 認識後エリア ─── */}
+        {hasDraft && (
+          <Animated.View style={[styles.draftArea, confirmAnimStyle]}>
+            {/* 確定ボタン */}
+            <TouchableOpacity style={styles.confirmBtn} onPress={handleConfirm}>
+              <Ionicons name="checkmark-circle" size={22} color="#fff" />
+              <Text style={styles.confirmBtnText}>  入力を確定する</Text>
+            </TouchableOpacity>
+
+            {/* 認識結果 */}
+            <View style={styles.card}>
+              <Text style={styles.cardLabel}>認識した内容</Text>
+              {isEditing ? (
+                <TextInput
+                  style={styles.transcriptInput}
+                  value={editText}
+                  onChangeText={setEditText}
+                  autoFocus
+                  onBlur={() => setIsEditing(false)}
+                  returnKeyType="done"
+                />
+              ) : (
+                <TouchableOpacity onPress={() => setIsEditing(true)} style={styles.transcriptRow}>
+                  <Text style={styles.transcriptText}>{editText || transcript || '　'}</Text>
+                  <Ionicons name="pencil-outline" size={18} color="#FF6CAB" />
+                </TouchableOpacity>
+              )}
+            </View>
+
+            {/* 日付 */}
+            <View style={styles.card}>
+              <Text style={styles.cardLabel}>日付</Text>
+              <DatePickerField value={date} onChange={setDate} />
+            </View>
+
+            {/* カテゴリ */}
+            <View style={styles.card}>
+              <Text style={styles.cardLabel}>カテゴリ</Text>
+              <CategorySelector
+                categories={categories}
+                selectedKey={selectedCategory}
+                onSelect={setSelectedCategory}
+                onAddPress={() => setCatEditorOpen(true)}
               />
-            ) : (
-              <TouchableOpacity onPress={() => setIsEditing(true)} style={styles.transcriptRow}>
-                <Text style={styles.transcriptText}>
-                  {editText || transcript || '　'}
-                </Text>
-                <Ionicons name="pencil-outline" size={18} color="#FF6CAB" />
-              </TouchableOpacity>
-            )}
-          </View>
+            </View>
+          </Animated.View>
+        )}
+      </ScrollView>
 
-          {/* カテゴリ選択（コンパクト） */}
-          <Text style={styles.catTitle}>カテゴリを選択</Text>
-          <View style={styles.catGrid}>
-            {(Object.entries(CATEGORIES) as [string, CategoryConfig][]).map(([key, cat]) => (
-              <TouchableOpacity
-                key={key}
-                style={[
-                  styles.catItem,
-                  selectedCategory === key && {
-                    borderColor: cat.color,
-                    backgroundColor: cat.bgColor,
-                  },
-                ]}
-                onPress={() => setSelectedCategory(key)}
-              >
-                <CategoryIcon category={cat} size={32} />
-                <Text style={[
-                  styles.catItemLabel,
-                  selectedCategory === key && { color: cat.color, fontWeight: '700' },
-                ]}>
-                  {cat.label}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        </Animated.View>
-      )}
+      <CategoryEditorModal
+        visible={catEditorOpen}
+        target={null}
+        onClose={() => setCatEditorOpen(false)}
+        onSave={handleAddCategory}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#FFF5F8',
-    alignItems: 'center',
-  },
+  container: { flex: 1, backgroundColor: '#FFF5F8' },
 
-  // ─── ヘッダー ───
   header: {
     width: '100%',
     alignItems: 'center',
@@ -310,164 +268,56 @@ const styles = StyleSheet.create({
     backgroundColor: '#FF6CAB',
     borderBottomLeftRadius: 32,
     borderBottomRightRadius: 32,
-    marginBottom: 18,
   },
-  logoText: {
-    fontSize: 28,
-    fontStyle: 'italic',
-    fontWeight: '800',
-    color: '#fff',
-    letterSpacing: 2,
-  },
-  headerSub: {
-    fontSize: 13,
-    color: 'rgba(255,255,255,0.85)',
-    marginTop: 2,
-  },
+  logoText: { fontSize: 28, fontStyle: 'italic', fontWeight: '800', color: '#fff', letterSpacing: 2 },
+  headerSub: { fontSize: 13, color: 'rgba(255,255,255,0.85)', marginTop: 2 },
 
-  // ─── ヒント ───
-  hint: {
-    fontSize: 17,
-    color: '#333',
-    marginBottom: 20,
-    textAlign: 'center',
-  },
-  hintBold: {
-    color: '#FF6CAB',
-    fontWeight: '800',
-  },
+  scroll: { flex: 1, width: '100%' },
+  scrollContent: { alignItems: 'center', paddingTop: 18, paddingBottom: 40 },
 
-  // ─── マイク ───
-  micArea: {
-    width: 120,
-    height: 120,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 12,
-  },
-  pulseRing: {
-    position: 'absolute',
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    backgroundColor: '#FF6CAB',
-  },
+  hint: { fontSize: 17, color: '#333', marginBottom: 18, textAlign: 'center' },
+  hintBold: { color: '#FF6CAB', fontWeight: '800' },
+
+  micArea: { width: 120, height: 120, alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
+  pulseRing: { position: 'absolute', width: 120, height: 120, borderRadius: 60, backgroundColor: '#FF6CAB' },
   micButton: {
-    width: 84,
-    height: 84,
-    borderRadius: 42,
-    backgroundColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#FF6CAB',
-    shadowOpacity: 0.25,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 8,
-    borderWidth: 3,
-    borderColor: '#FFD6EA',
+    width: 84, height: 84, borderRadius: 42, backgroundColor: '#fff',
+    alignItems: 'center', justifyContent: 'center',
+    shadowColor: '#FF6CAB', shadowOpacity: 0.25, shadowRadius: 12, shadowOffset: { width: 0, height: 4 },
+    elevation: 8, borderWidth: 3, borderColor: '#FFD6EA',
   },
-  micButtonActive: {
-    backgroundColor: '#FF6CAB',
-    borderColor: '#FF6CAB',
-  },
+  micButtonActive: { backgroundColor: '#FF6CAB', borderColor: '#FF6CAB' },
 
-  // ─── ステータス ───
-  statusText: {
-    fontSize: 13,
-    color: '#aaa',
-    marginBottom: 12,
+  statusText: { fontSize: 13, color: '#aaa', marginBottom: 12 },
+  statusTextActive: { color: '#FF6CAB', fontWeight: '600' },
+  savedFlash: {
+    flexDirection: 'row', alignItems: 'center', marginBottom: 12,
+    backgroundColor: '#E0F7F6', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20,
   },
-  statusTextActive: {
-    color: '#FF6CAB',
-    fontWeight: '600',
-  },
+  savedFlashText: { fontSize: 13, color: '#2BAF9F', fontWeight: '700' },
 
-  // ─── 認識後エリア全体 ───
-  draftArea: {
-    width: '100%',
-    alignItems: 'center',
-  },
+  draftArea: { width: '100%', alignItems: 'center' },
 
-  // ─── 確定ボタン（マイクの直下） ───
   confirmBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    width: '88%',
-    backgroundColor: '#FF6CAB',
-    borderRadius: 18,
-    paddingVertical: 15,
-    marginBottom: 14,
-    shadowColor: '#FF6CAB',
-    shadowOpacity: 0.35,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 6,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    width: '88%', backgroundColor: '#FF6CAB', borderRadius: 18, paddingVertical: 15, marginBottom: 14,
+    shadowColor: '#FF6CAB', shadowOpacity: 0.35, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 6,
   },
   confirmBtnText: { fontSize: 17, fontWeight: 'bold', color: '#fff' },
 
-  // ─── 認識結果 ───
-  transcriptBox: {
+  card: {
     width: '88%',
     backgroundColor: '#fff',
     borderRadius: 16,
     padding: 14,
     marginBottom: 14,
-    shadowColor: '#000',
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 3,
+    shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 8, elevation: 3,
   },
-  transcriptLabel: { fontSize: 11, color: '#aaa', marginBottom: 4 },
-  transcriptRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
+  cardLabel: { fontSize: 11, color: '#aaa', marginBottom: 8 },
+  transcriptRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   transcriptText: { fontSize: 19, color: '#333', fontWeight: '600', flex: 1 },
   transcriptInput: {
-    fontSize: 19,
-    color: '#333',
-    fontWeight: '600',
-    borderBottomWidth: 2,
-    borderBottomColor: '#FF6CAB',
-    paddingBottom: 4,
-  },
-
-  // ─── カテゴリ（コンパクト） ───
-  catTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#333',
-    alignSelf: 'flex-start',
-    marginLeft: '6%',
-    marginBottom: 8,
-  },
-  catGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    width: '92%',
-    gap: 8,
-    marginBottom: 8,
-  },
-  catItem: {
-    width: '13%',
-    minWidth: 48,
-    alignItems: 'center',
-    paddingVertical: 8,
-    paddingHorizontal: 4,
-    borderRadius: 14,
-    borderWidth: 2,
-    borderColor: '#F0F0F0',
-    backgroundColor: '#fff',
-  },
-  catItemLabel: {
-    fontSize: 10,
-    color: '#555',
-    marginTop: 3,
-    fontWeight: '500',
-    textAlign: 'center',
+    fontSize: 19, color: '#333', fontWeight: '600',
+    borderBottomWidth: 2, borderBottomColor: '#FF6CAB', paddingBottom: 4,
   },
 });
