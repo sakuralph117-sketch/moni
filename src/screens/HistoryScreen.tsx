@@ -8,6 +8,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { Expense } from '../types';
 import { loadExpenses, deleteExpense, updateExpense, getMonthlyExpenses } from '../utils/storage';
 import { useCategories } from '../context/CategoryContext';
+import { useTheme } from '../context/ThemeContext';
+import { useTags } from '../context/TagContext';
 import CategoryIcon from '../components/CategoryIcon';
 import CategorySelector from '../components/CategorySelector';
 import CategoryEditorModal from '../components/CategoryEditorModal';
@@ -15,6 +17,9 @@ import DatePickerField from '../components/DatePickerField';
 
 export default function HistoryScreen() {
   const { categories, getCategory, addCategory } = useCategories();
+  const { theme } = useTheme();
+  const { tags } = useTags();
+
   const [expenses, setExpenses] = useState<Expense[]>([]);
 
   // ─── 月切り替え ───
@@ -28,6 +33,7 @@ export default function HistoryScreen() {
   const [editAmount, setEditAmount] = useState('');
   const [editCategory, setEditCategory] = useState('other');
   const [editDate, setEditDate] = useState(new Date().toISOString());
+  const [editTags, setEditTags] = useState<string[]>([]);
   const [catEditorOpen, setCatEditorOpen] = useState(false);
 
   useFocusEffect(
@@ -70,6 +76,7 @@ export default function HistoryScreen() {
     setEditAmount(String(item.amount));
     setEditCategory(item.category);
     setEditDate(item.date);
+    setEditTags(item.tags ?? []);
   };
 
   // ─── 編集を保存 ───
@@ -86,6 +93,7 @@ export default function HistoryScreen() {
       label: editLabel.trim() || editTarget.label,
       category: editCategory,
       date: editDate,
+      tags: editTags.length > 0 ? editTags : undefined,
     };
     const next = await updateExpense(updated);
     setExpenses(next);
@@ -98,6 +106,12 @@ export default function HistoryScreen() {
     setCatEditorOpen(false);
   };
 
+  const toggleEditTag = (key: string) => {
+    setEditTags((prev) =>
+      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
+    );
+  };
+
   const renderItem = ({ item }: { item: Expense }) => {
     const cat = getCategory(item.category);
     const date = new Date(item.date);
@@ -106,12 +120,27 @@ export default function HistoryScreen() {
         <CategoryIcon category={cat} size={52} />
         <View style={styles.info}>
           <Text style={styles.label}>{item.label}</Text>
-          <Text style={styles.date}>{date.getMonth() + 1}/{date.getDate()}</Text>
+          <View style={styles.metaRow}>
+            <Text style={styles.date}>{date.getMonth() + 1}/{date.getDate()}</Text>
+            {item.tags && item.tags.length > 0 && (
+              <View style={styles.tagRow}>
+                {item.tags.map((tk) => {
+                  const tagDef = tags.find((t) => t.key === tk);
+                  if (!tagDef) return null;
+                  return (
+                    <View key={tk} style={[styles.tagChip, { backgroundColor: theme.bgLight }]}>
+                      <Text style={[styles.tagChipText, { color: theme.primary }]}>{tagDef.label}</Text>
+                    </View>
+                  );
+                })}
+              </View>
+            )}
+          </View>
         </View>
-        <Text style={styles.amount}>¥{item.amount.toLocaleString()}</Text>
+        <Text style={[styles.amount, { color: theme.primary }]}>¥{item.amount.toLocaleString()}</Text>
         <View style={styles.actions}>
           <TouchableOpacity onPress={() => openEdit(item)} style={styles.actionBtn}>
-            <Ionicons name="pencil-outline" size={18} color="#FF6CAB" />
+            <Ionicons name="pencil-outline" size={18} color={theme.primary} />
           </TouchableOpacity>
           <TouchableOpacity onPress={() => handleDelete(item.id)} style={styles.actionBtn}>
             <Ionicons name="trash-outline" size={18} color="#ccc" />
@@ -127,11 +156,11 @@ export default function HistoryScreen() {
         <Text style={styles.title}>記録一覧</Text>
         <View style={styles.monthSelector}>
           <TouchableOpacity onPress={goPrevMonth} style={styles.arrowBtn}>
-            <Text style={styles.arrowText}>‹</Text>
+            <Text style={[styles.arrowText, { color: theme.primary }]}>‹</Text>
           </TouchableOpacity>
           <Text style={styles.monthLabel}>{selectedYear}年{selectedMonth}月</Text>
           <TouchableOpacity onPress={goNextMonth} style={styles.arrowBtn} disabled={isCurrentMonth}>
-            <Text style={[styles.arrowText, isCurrentMonth && styles.arrowTextDisabled]}>›</Text>
+            <Text style={[styles.arrowText, isCurrentMonth && styles.arrowTextDisabled, !isCurrentMonth && { color: theme.primary }]}>›</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -167,7 +196,7 @@ export default function HistoryScreen() {
                 <View style={styles.rowItemFlex}>
                   <Text style={styles.modalLabel}>内容</Text>
                   <TextInput
-                    style={styles.textInput}
+                    style={[styles.textInput, { borderColor: theme.primary }]}
                     value={editLabel}
                     onChangeText={setEditLabel}
                     placeholder="例：コンビニ"
@@ -177,7 +206,7 @@ export default function HistoryScreen() {
                 <View style={styles.rowItemAmount}>
                   <Text style={styles.modalLabel}>金額</Text>
                   <TextInput
-                    style={styles.textInput}
+                    style={[styles.textInput, { borderColor: theme.primary }]}
                     value={editAmount}
                     onChangeText={setEditAmount}
                     placeholder="500"
@@ -193,7 +222,7 @@ export default function HistoryScreen() {
               </View>
 
               <Text style={styles.modalLabel}>カテゴリ</Text>
-              <View style={{ marginBottom: 20 }}>
+              <View style={{ marginBottom: 16 }}>
                 <CategorySelector
                   categories={categories}
                   selectedKey={editCategory}
@@ -202,7 +231,38 @@ export default function HistoryScreen() {
                 />
               </View>
 
-              <TouchableOpacity style={styles.saveBtn} onPress={handleEditSave}>
+              {/* タグ編集 */}
+              {tags.length > 0 && (
+                <>
+                  <Text style={styles.modalLabel}>タグ（任意・複数選択可）</Text>
+                  <View style={styles.tagSelectRow}>
+                    {tags.map((tag) => {
+                      const selected = editTags.includes(tag.key);
+                      return (
+                        <TouchableOpacity
+                          key={tag.key}
+                          style={[
+                            styles.tagSelectChip,
+                            selected
+                              ? { backgroundColor: theme.primary, borderColor: theme.primary }
+                              : { backgroundColor: '#fff', borderColor: '#E0E0E0' },
+                          ]}
+                          onPress={() => toggleEditTag(tag.key)}
+                        >
+                          <Text style={[styles.tagSelectText, { color: selected ? '#fff' : '#888' }]}>
+                            {tag.label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </>
+              )}
+
+              <TouchableOpacity
+                style={[styles.saveBtn, { backgroundColor: theme.primary, shadowColor: theme.primary }]}
+                onPress={handleEditSave}
+              >
                 <Text style={styles.saveBtnText}>保存する</Text>
               </TouchableOpacity>
               <TouchableOpacity style={styles.cancelBtn} onPress={() => setEditTarget(null)}>
@@ -233,7 +293,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 22, fontWeight: 'bold', color: '#333', textAlign: 'center', marginBottom: 14 },
   monthSelector: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
   arrowBtn: { paddingHorizontal: 16, paddingVertical: 6 },
-  arrowText: { fontSize: 26, color: '#FF6CAB', fontWeight: '600' },
+  arrowText: { fontSize: 26, fontWeight: '600' },
   arrowTextDisabled: { color: '#DDD' },
   monthLabel: { fontSize: 17, fontWeight: '700', color: '#333', minWidth: 110, textAlign: 'center' },
 
@@ -245,8 +305,12 @@ const styles = StyleSheet.create({
   },
   info: { flex: 1, marginLeft: 14 },
   label: { fontSize: 16, fontWeight: '600', color: '#333' },
-  date: { fontSize: 12, color: '#999', marginTop: 3 },
-  amount: { fontSize: 17, fontWeight: 'bold', color: '#FF6CAB', marginRight: 8 },
+  metaRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', marginTop: 3, gap: 4 },
+  date: { fontSize: 12, color: '#999' },
+  tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
+  tagChip: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10 },
+  tagChipText: { fontSize: 11, fontWeight: '600' },
+  amount: { fontSize: 17, fontWeight: 'bold', marginRight: 8 },
   actions: { flexDirection: 'column', gap: 6 },
   actionBtn: { padding: 4 },
 
@@ -265,12 +329,18 @@ const styles = StyleSheet.create({
   rowItemFlex: { flex: 1 },
   rowItemAmount: { width: 110 },
   textInput: {
-    borderWidth: 2, borderColor: '#FF6CAB', borderRadius: 14,
+    borderWidth: 2, borderRadius: 14,
     padding: 14, fontSize: 16, color: '#333', marginBottom: 12,
   },
+  tagSelectRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 18 },
+  tagSelectChip: {
+    paddingHorizontal: 14, paddingVertical: 8,
+    borderRadius: 20, borderWidth: 1.5,
+  },
+  tagSelectText: { fontSize: 14, fontWeight: '600' },
   saveBtn: {
-    borderRadius: 14, backgroundColor: '#FF6CAB', paddingVertical: 16, alignItems: 'center', marginBottom: 12,
-    shadowColor: '#FF6CAB', shadowOpacity: 0.3, shadowRadius: 8, elevation: 4,
+    borderRadius: 14, paddingVertical: 16, alignItems: 'center', marginBottom: 12,
+    shadowOpacity: 0.3, shadowRadius: 8, elevation: 4,
   },
   saveBtnText: { fontSize: 16, fontWeight: 'bold', color: '#fff' },
   cancelBtn: { alignItems: 'center', padding: 12 },

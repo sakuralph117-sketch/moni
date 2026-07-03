@@ -22,21 +22,29 @@ import {
 import { parseExpenseText } from '../utils/parseExpense';
 import { generateComment } from '../utils/aiComment';
 import { useCategories } from '../context/CategoryContext';
+import { useTheme } from '../context/ThemeContext';
+import { useTags } from '../context/TagContext';
 import MoniRobot from '../components/MoniRobot';
 import CategoryIcon from '../components/CategoryIcon';
 import CategorySelector from '../components/CategorySelector';
 import CategoryEditorModal from '../components/CategoryEditorModal';
 import DatePickerField from '../components/DatePickerField';
+import SettingsModal from '../components/SettingsModal';
 
 export default function HomeScreen({ navigation }: any) {
   const { categories, getCategory, addCategory } = useCategories();
+  const { theme } = useTheme();
+  const { tags } = useTags();
+
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [monthlyTotal, setMonthlyTotal] = useState(0);
   const [modalVisible, setModalVisible] = useState(false);
   const [inputText, setInputText] = useState('');
   const [inputCategory, setInputCategory] = useState('other');
   const [inputDate, setInputDate] = useState(new Date().toISOString());
+  const [inputTags, setInputTags] = useState<string[]>([]);
   const [catEditorOpen, setCatEditorOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [moniComment, setMoniComment] = useState('使ったお金を記録してね！\nボタンを押してみよう✨');
 
   // ─── 月切り替え ───
@@ -107,14 +115,14 @@ export default function HomeScreen({ navigation }: any) {
       amount,
       label: label || 'その他',
       category: inputCategory,
-      date: inputDate, // ← 選択された日付
+      date: inputDate,
       createdAt: new Date().toISOString(),
+      tags: inputTags.length > 0 ? inputTags : undefined,
     };
     const updated = await addExpense(expense);
     const newTotal = getMonthlyTotal(updated, selectedYear, selectedMonth);
     const monthlyExpenses = getMonthlyExpenses(updated, selectedYear, selectedMonth);
 
-    // 予算超過チェック
     let comment = generateComment({
       amount,
       label: label || 'その他',
@@ -133,11 +141,11 @@ export default function HomeScreen({ navigation }: any) {
     setInputText('');
     setInputCategory('other');
     setInputDate(new Date().toISOString());
+    setInputTags([]);
     setModalVisible(false);
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
   };
 
-  // 入力テキストが変わるたびカテゴリを自動推定（ユーザーは上書き可）
   const handleInputChange = (text: string) => {
     setInputText(text);
     const { category } = parseExpenseText(text, categories);
@@ -148,6 +156,7 @@ export default function HomeScreen({ navigation }: any) {
     setInputText('');
     setInputCategory('other');
     setInputDate(new Date().toISOString());
+    setInputTags([]);
     setModalVisible(true);
   };
 
@@ -155,6 +164,12 @@ export default function HomeScreen({ navigation }: any) {
     const cat = await addCategory({ ...data, icon: '🏷️' });
     setInputCategory(cat.key);
     setCatEditorOpen(false);
+  };
+
+  const toggleTag = (key: string) => {
+    setInputTags((prev) =>
+      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
+    );
   };
 
   // ─── 予算保存 ───
@@ -183,7 +198,6 @@ export default function HomeScreen({ navigation }: any) {
     ]);
   };
 
-  // 予算進捗率
   const budgetPct = budget ? Math.min((monthlyTotal / budget) * 100, 100) : 0;
   const budgetOver = budget ? monthlyTotal > budget : false;
 
@@ -192,8 +206,15 @@ export default function HomeScreen({ navigation }: any) {
   return (
     <View style={styles.container}>
       {/* ─── ヘッダー ─── */}
-      <View style={styles.header}>
-        <Text style={styles.logoText}>Moni</Text>
+      <View style={[styles.header, { backgroundColor: theme.primary }]}>
+        {/* ロゴ + 歯車 */}
+        <View style={styles.headerTopRow}>
+          <View style={{ width: 36 }} />
+          <Text style={styles.logoText}>Moni</Text>
+          <TouchableOpacity onPress={() => setSettingsOpen(true)} style={styles.gearBtn}>
+            <Ionicons name="settings-outline" size={22} color="rgba(255,255,255,0.9)" />
+          </TouchableOpacity>
+        </View>
 
         {/* 月切り替え */}
         <View style={styles.monthSelector}>
@@ -257,7 +278,7 @@ export default function HomeScreen({ navigation }: any) {
       {/* ─── 記録ボタン（当月のみ表示） ─── */}
       {isCurrentMonth && (
         <TouchableOpacity
-          style={styles.recordButton}
+          style={[styles.recordButton, { backgroundColor: theme.primary, shadowColor: theme.primary }]}
           onPress={openRecordModal}
           activeOpacity={0.8}
         >
@@ -274,7 +295,7 @@ export default function HomeScreen({ navigation }: any) {
                 {isCurrentMonth ? '最近の支出' : `${selectedMonth}月の支出`}
               </Text>
               <TouchableOpacity onPress={() => navigation?.navigate('History')}>
-                <Text style={styles.seeMore}>もっと見る ›</Text>
+                <Text style={[styles.seeMore, { color: theme.primary }]}>もっと見る ›</Text>
               </TouchableOpacity>
             </View>
             {recentExpenses.map((expense) => {
@@ -285,11 +306,26 @@ export default function HomeScreen({ navigation }: any) {
                   <CategoryIcon category={cat} size={48} />
                   <View style={styles.expenseInfo}>
                     <Text style={styles.expenseLabel}>{expense.label}</Text>
-                    <Text style={styles.expenseDate}>
-                      {date.getMonth() + 1}月{date.getDate()}日
-                    </Text>
+                    <View style={styles.expenseMeta}>
+                      <Text style={styles.expenseDate}>
+                        {date.getMonth() + 1}月{date.getDate()}日
+                      </Text>
+                      {expense.tags && expense.tags.length > 0 && (
+                        <View style={styles.tagRow}>
+                          {expense.tags.map((tk) => {
+                            const tagDef = tags.find((t) => t.key === tk);
+                            if (!tagDef) return null;
+                            return (
+                              <View key={tk} style={[styles.tagChip, { backgroundColor: theme.bgLight }]}>
+                                <Text style={[styles.tagChipText, { color: theme.primary }]}>{tagDef.label}</Text>
+                              </View>
+                            );
+                          })}
+                        </View>
+                      )}
+                    </View>
                   </View>
-                  <Text style={styles.expenseAmount}>¥{expense.amount.toLocaleString()}</Text>
+                  <Text style={[styles.expenseAmount, { color: theme.primary }]}>¥{expense.amount.toLocaleString()}</Text>
                 </View>
               );
             })}
@@ -316,7 +352,7 @@ export default function HomeScreen({ navigation }: any) {
               <Text style={styles.modalTitle}>何に使ったか教えて！</Text>
               <Text style={styles.modalHint}>例：「コンビニ 500円」「ランチ 850円」「薬局 1000円」</Text>
               <TextInput
-                style={styles.textInput}
+                style={[styles.textInput, { borderColor: theme.primary }]}
                 value={inputText}
                 onChangeText={handleInputChange}
                 placeholder="ここに入力してね"
@@ -341,7 +377,41 @@ export default function HomeScreen({ navigation }: any) {
                 />
               </View>
 
-              <TouchableOpacity style={styles.submitButton} onPress={handleRecord}>
+              {/* タグ選択 */}
+              {tags.length > 0 && (
+                <>
+                  <Text style={styles.modalLabel}>タグ（任意・複数選択可）</Text>
+                  <View style={styles.tagSelectRow}>
+                    {tags.map((tag) => {
+                      const selected = inputTags.includes(tag.key);
+                      return (
+                        <TouchableOpacity
+                          key={tag.key}
+                          style={[
+                            styles.tagSelectChip,
+                            selected
+                              ? { backgroundColor: theme.primary, borderColor: theme.primary }
+                              : { backgroundColor: '#fff', borderColor: '#E0E0E0' },
+                          ]}
+                          onPress={() => toggleTag(tag.key)}
+                        >
+                          <Text style={[
+                            styles.tagSelectText,
+                            { color: selected ? '#fff' : '#888' },
+                          ]}>
+                            {tag.label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </>
+              )}
+
+              <TouchableOpacity
+                style={[styles.submitButton, { backgroundColor: theme.primary, shadowColor: theme.primary }]}
+                onPress={handleRecord}
+              >
                 <Text style={styles.submitButtonText}>記録する ✓</Text>
               </TouchableOpacity>
               <TouchableOpacity
@@ -365,7 +435,7 @@ export default function HomeScreen({ navigation }: any) {
             <Text style={styles.modalTitle}>{selectedMonth}月の予算を設定</Text>
             <Text style={styles.modalHint}>月の支出目標金額を入力してね</Text>
             <TextInput
-              style={styles.textInput}
+              style={[styles.textInput, { borderColor: theme.primary }]}
               value={budgetInput}
               onChangeText={setBudgetInput}
               placeholder="例：30000"
@@ -375,7 +445,10 @@ export default function HomeScreen({ navigation }: any) {
               returnKeyType="done"
               onSubmitEditing={handleBudgetSave}
             />
-            <TouchableOpacity style={styles.submitButton} onPress={handleBudgetSave}>
+            <TouchableOpacity
+              style={[styles.submitButton, { backgroundColor: theme.primary, shadowColor: theme.primary }]}
+              onPress={handleBudgetSave}
+            >
               <Text style={styles.submitButtonText}>設定する</Text>
             </TouchableOpacity>
             {budget && (
@@ -400,6 +473,9 @@ export default function HomeScreen({ navigation }: any) {
         onClose={() => setCatEditorOpen(false)}
         onSave={handleAddCategory}
       />
+
+      {/* ─── 設定モーダル ─── */}
+      <SettingsModal visible={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </View>
   );
 }
@@ -411,10 +487,17 @@ const styles = StyleSheet.create({
     paddingTop: 54,
     paddingBottom: 0,
     alignItems: 'center',
-    backgroundColor: '#FF6CAB',
     borderBottomLeftRadius: 32,
     borderBottomRightRadius: 32,
     overflow: 'hidden',
+  },
+  headerTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    width: '100%',
+    paddingHorizontal: 16,
+    marginBottom: 2,
   },
   logoText: {
     fontSize: 36,
@@ -422,10 +505,9 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#fff',
     letterSpacing: 2,
-    marginBottom: 6,
   },
+  gearBtn: { padding: 6 },
 
-  // ─── 月切り替え ───
   monthSelector: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -448,174 +530,97 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
 
-  // ─── 予算エリア ───
-  budgetArea: {
-    width: '85%',
-    marginTop: 10,
-    marginBottom: 4,
-  },
+  budgetArea: { width: '85%', marginTop: 10, marginBottom: 4 },
   budgetRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 6,
+    flexDirection: 'row', justifyContent: 'space-between',
+    alignItems: 'center', marginBottom: 6,
   },
   budgetLabel: { fontSize: 12, color: 'rgba(255,255,255,0.85)' },
   budgetEditText: { fontSize: 12, color: 'rgba(255,255,255,0.7)', textDecorationLine: 'underline' },
-  progressBg: {
-    height: 8,
-    backgroundColor: 'rgba(255,255,255,0.3)',
-    borderRadius: 4,
-    overflow: 'hidden',
-  },
-  progressBar: {
-    height: 8,
-    backgroundColor: '#fff',
-    borderRadius: 4,
-  },
-  progressBarOver: {
-    backgroundColor: '#FFD700',
-  },
-  budgetRemain: {
-    fontSize: 11,
-    color: 'rgba(255,255,255,0.8)',
-    marginTop: 4,
-    textAlign: 'right',
-  },
+  progressBg: { height: 8, backgroundColor: 'rgba(255,255,255,0.3)', borderRadius: 4, overflow: 'hidden' },
+  progressBar: { height: 8, backgroundColor: '#fff', borderRadius: 4 },
+  progressBarOver: { backgroundColor: '#FFD700' },
+  budgetRemain: { fontSize: 11, color: 'rgba(255,255,255,0.8)', marginTop: 4, textAlign: 'right' },
   setBudgetBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 8,
-    paddingVertical: 4,
-    paddingHorizontal: 12,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.4)',
+    flexDirection: 'row', alignItems: 'center', marginTop: 8,
+    paddingVertical: 4, paddingHorizontal: 12, borderRadius: 20,
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.4)',
   },
-  setBudgetText: {
-    fontSize: 12,
-    color: 'rgba(255,255,255,0.85)',
-  },
+  setBudgetText: { fontSize: 12, color: 'rgba(255,255,255,0.85)' },
 
-  daysLeft: {
-    fontSize: 13,
-    color: 'rgba(255,255,255,0.75)',
-    marginTop: 6,
-    marginBottom: 4,
-  },
+  daysLeft: { fontSize: 13, color: 'rgba(255,255,255,0.75)', marginTop: 6, marginBottom: 4 },
 
   robotRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    paddingHorizontal: 16,
-    paddingBottom: 0,
-    marginTop: 4,
+    flexDirection: 'row', alignItems: 'flex-end',
+    paddingHorizontal: 16, paddingBottom: 0, marginTop: 4,
   },
   commentBubble: {
-    flex: 1,
-    backgroundColor: '#fff',
-    borderRadius: 18,
-    padding: 14,
-    marginLeft: 12,
-    marginBottom: 20,
-    shadowColor: '#000',
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 4,
+    flex: 1, backgroundColor: '#fff', borderRadius: 18,
+    padding: 14, marginLeft: 12, marginBottom: 20,
+    shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 8, elevation: 4,
     position: 'relative',
   },
   commentText: { fontSize: 14, color: '#444', lineHeight: 20 },
   bubbleTail: {
-    position: 'absolute',
-    left: -8,
-    bottom: 16,
-    width: 0,
-    height: 0,
-    borderTopWidth: 7,
-    borderBottomWidth: 7,
-    borderRightWidth: 10,
-    borderTopColor: 'transparent',
-    borderBottomColor: 'transparent',
-    borderRightColor: '#fff',
+    position: 'absolute', left: -8, bottom: 16,
+    width: 0, height: 0,
+    borderTopWidth: 7, borderBottomWidth: 7, borderRightWidth: 10,
+    borderTopColor: 'transparent', borderBottomColor: 'transparent', borderRightColor: '#fff',
   },
 
   recordButton: {
-    marginHorizontal: 16,
-    marginTop: 20,
-    marginBottom: 16,
-    borderRadius: 18,
-    backgroundColor: '#FF6CAB',
-    paddingVertical: 18,
-    alignItems: 'center',
-    shadowColor: '#FF6CAB',
-    shadowOpacity: 0.35,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 6,
+    marginHorizontal: 16, marginTop: 20, marginBottom: 16,
+    borderRadius: 18, paddingVertical: 18, alignItems: 'center',
+    shadowOpacity: 0.35, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 6,
   },
   recordButtonText: { fontSize: 18, fontWeight: 'bold', color: '#fff', letterSpacing: 0.5 },
 
   scrollArea: { flex: 1 },
   recentSection: { marginHorizontal: 16, marginBottom: 30 },
   sectionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
+    flexDirection: 'row', justifyContent: 'space-between',
+    alignItems: 'center', marginBottom: 12,
   },
   sectionTitle: { fontSize: 16, fontWeight: 'bold', color: '#333' },
-  seeMore: { fontSize: 13, color: '#FF6CAB', fontWeight: '600' },
+  seeMore: { fontSize: 13, fontWeight: '600' },
   expenseItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#fff',
-    borderRadius: 16,
-    padding: 14,
-    marginBottom: 10,
-    shadowColor: '#000',
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    elevation: 2,
+    flexDirection: 'row', alignItems: 'center',
+    backgroundColor: '#fff', borderRadius: 16, padding: 14, marginBottom: 10,
+    shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 6, elevation: 2,
   },
   expenseInfo: { flex: 1, marginLeft: 12 },
   expenseLabel: { fontSize: 15, color: '#333', fontWeight: '600' },
-  expenseDate: { fontSize: 12, color: '#999', marginTop: 3 },
-  expenseAmount: { fontSize: 17, fontWeight: 'bold', color: '#FF6CAB' },
+  expenseMeta: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', marginTop: 3, gap: 4 },
+  expenseDate: { fontSize: 12, color: '#999' },
+  tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
+  tagChip: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10 },
+  tagChipText: { fontSize: 11, fontWeight: '600' },
+  expenseAmount: { fontSize: 17, fontWeight: 'bold' },
 
   emptyArea: { alignItems: 'center', marginTop: 40 },
   emptyText: { fontSize: 15, color: '#bbb', textAlign: 'center', lineHeight: 24 },
 
   modalOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.4)' },
   modalContent: {
-    backgroundColor: '#fff',
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    padding: 24,
-    paddingBottom: 44,
-    maxHeight: '90%',
+    backgroundColor: '#fff', borderTopLeftRadius: 28, borderTopRightRadius: 28,
+    padding: 24, paddingBottom: 44, maxHeight: '90%',
   },
   modalTitle: { fontSize: 20, fontWeight: 'bold', color: '#333', marginBottom: 8 },
   modalHint: { fontSize: 13, color: '#999', marginBottom: 16 },
   modalLabel: { fontSize: 13, color: '#999', marginBottom: 8, marginTop: 4, fontWeight: '600' },
   textInput: {
-    borderWidth: 2,
-    borderColor: '#FF6CAB',
-    borderRadius: 14,
-    padding: 14,
-    fontSize: 16,
-    color: '#333',
-    marginBottom: 16,
+    borderWidth: 2, borderRadius: 14, padding: 14,
+    fontSize: 16, color: '#333', marginBottom: 16,
   },
+  tagSelectRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 18 },
+  tagSelectChip: {
+    paddingHorizontal: 14, paddingVertical: 8,
+    borderRadius: 20, borderWidth: 1.5,
+  },
+  tagSelectText: { fontSize: 14, fontWeight: '600' },
   submitButton: {
-    borderRadius: 14,
-    marginBottom: 12,
-    backgroundColor: '#FF6CAB',
-    paddingVertical: 16,
-    alignItems: 'center',
-    shadowColor: '#FF6CAB',
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 4,
+    borderRadius: 14, marginBottom: 12, paddingVertical: 16,
+    alignItems: 'center', shadowOpacity: 0.3, shadowRadius: 8, elevation: 4,
   },
   submitButtonText: { fontSize: 16, fontWeight: 'bold', color: '#fff' },
   deleteBtn: { alignItems: 'center', padding: 10, marginBottom: 4 },

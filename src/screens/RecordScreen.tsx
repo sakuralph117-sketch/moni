@@ -13,6 +13,8 @@ import { addExpense } from '../utils/storage';
 import { parseExpenseText } from '../utils/parseExpense';
 import { Expense } from '../types';
 import { useCategories } from '../context/CategoryContext';
+import { useTheme } from '../context/ThemeContext';
+import { useTags } from '../context/TagContext';
 import CategorySelector from '../components/CategorySelector';
 import CategoryEditorModal from '../components/CategoryEditorModal';
 import DatePickerField from '../components/DatePickerField';
@@ -24,11 +26,14 @@ type RecordState = 'idle' | 'listening' | 'done';
 
 export default function RecordScreen({ navigation }: Props) {
   const { categories, addCategory } = useCategories();
+  const { theme } = useTheme();
+  const { tags } = useTags();
 
   const [state, setState] = useState<RecordState>('idle');
   const [transcript, setTranscript] = useState('');
   const [editText, setEditText] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('other');
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [isEditing, setIsEditing] = useState(false);
   const [date, setDate] = useState(new Date().toISOString());
   const [catEditorOpen, setCatEditorOpen] = useState(false);
@@ -93,6 +98,7 @@ export default function RecordScreen({ navigation }: Props) {
     setEditText('');
     setState('idle');
     setSavedFlash(false);
+    setSelectedTags([]);
     hideConfirm();
     ExpoSpeechRecognitionModule.start({ lang: 'ja-JP', interimResults: true, continuous: false });
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -120,16 +126,17 @@ export default function RecordScreen({ navigation }: Props) {
       amount,
       label: label || 'その他',
       category: selectedCategory,
-      date, // ← 選択された日付
+      date,
       createdAt: new Date().toISOString(),
+      tags: selectedTags.length > 0 ? selectedTags : undefined,
     };
     await addExpense(expense);
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
 
-    // 画面遷移せず、その場でリセット→続けて入力できる
     setTranscript('');
     setEditText('');
     setSelectedCategory('other');
+    setSelectedTags([]);
     setDate(new Date().toISOString());
     setState('idle');
     hideConfirm();
@@ -144,6 +151,12 @@ export default function RecordScreen({ navigation }: Props) {
     setCatEditorOpen(false);
   };
 
+  const toggleTag = (key: string) => {
+    setSelectedTags((prev) =>
+      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
+    );
+  };
+
   const isListening = state === 'listening';
   const hasDraft = state === 'done' || (editText.length > 0);
 
@@ -155,7 +168,7 @@ export default function RecordScreen({ navigation }: Props) {
   return (
     <View style={styles.container}>
       {/* ─── ヘッダー ─── */}
-      <View style={styles.header}>
+      <View style={[styles.header, { backgroundColor: theme.primary }]}>
         <Text style={styles.logoText}>Moni</Text>
         <Text style={styles.headerSub}>支出を入力</Text>
       </View>
@@ -168,21 +181,21 @@ export default function RecordScreen({ navigation }: Props) {
       >
         {/* ─── ヒント ─── */}
         <Text style={styles.hint}>
-          <Text style={styles.hintBold}>「コンビニ 500円」</Text>
+          <Text style={[styles.hintBold, { color: theme.primary }]}>「コンビニ 500円」</Text>
           <Text>と話すだけ！</Text>
         </Text>
 
         {/* ─── マイクボタン ─── */}
         <View style={styles.micArea}>
           <Animated.View
-            style={[styles.pulseRing, { transform: [{ scale: pulseAnim }], opacity: isListening ? 0.35 : 0 }]}
+            style={[styles.pulseRing, { transform: [{ scale: pulseAnim }], opacity: isListening ? 0.35 : 0, backgroundColor: theme.primary }]}
           />
           <TouchableOpacity
-            style={[styles.micButton, isListening && styles.micButtonActive]}
+            style={[styles.micButton, isListening && { backgroundColor: theme.primary, borderColor: theme.primary }, { borderColor: theme.bgLight, shadowColor: theme.primary }]}
             onPress={isListening ? handleStopListening : handleStartListening}
             activeOpacity={0.85}
           >
-            <Ionicons name={isListening ? 'stop' : 'mic'} size={40} color={isListening ? '#fff' : '#FF6CAB'} />
+            <Ionicons name={isListening ? 'stop' : 'mic'} size={40} color={isListening ? '#fff' : theme.primary} />
           </TouchableOpacity>
         </View>
 
@@ -193,7 +206,7 @@ export default function RecordScreen({ navigation }: Props) {
             <Text style={styles.savedFlashText}>  記録したよ！続けて入力できるよ</Text>
           </View>
         ) : (
-          <Text style={[styles.statusText, isListening && styles.statusTextActive]}>
+          <Text style={[styles.statusText, isListening && { color: theme.primary, fontWeight: '600' }]}>
             {isListening ? '音声を認識中...' : hasDraft ? 'タップして再録音' : 'マイクをタップして話す'}
           </Text>
         )}
@@ -202,7 +215,10 @@ export default function RecordScreen({ navigation }: Props) {
         {hasDraft && (
           <Animated.View style={[styles.draftArea, confirmAnimStyle]}>
             {/* 確定ボタン */}
-            <TouchableOpacity style={styles.confirmBtn} onPress={handleConfirm}>
+            <TouchableOpacity
+              style={[styles.confirmBtn, { backgroundColor: theme.primary, shadowColor: theme.primary }]}
+              onPress={handleConfirm}
+            >
               <Ionicons name="checkmark-circle" size={22} color="#fff" />
               <Text style={styles.confirmBtnText}>  入力を確定する</Text>
             </TouchableOpacity>
@@ -212,7 +228,7 @@ export default function RecordScreen({ navigation }: Props) {
               <Text style={styles.cardLabel}>認識した内容</Text>
               {isEditing ? (
                 <TextInput
-                  style={styles.transcriptInput}
+                  style={[styles.transcriptInput, { borderBottomColor: theme.primary }]}
                   value={editText}
                   onChangeText={setEditText}
                   autoFocus
@@ -222,7 +238,7 @@ export default function RecordScreen({ navigation }: Props) {
               ) : (
                 <TouchableOpacity onPress={() => setIsEditing(true)} style={styles.transcriptRow}>
                   <Text style={styles.transcriptText}>{editText || transcript || '　'}</Text>
-                  <Ionicons name="pencil-outline" size={18} color="#FF6CAB" />
+                  <Ionicons name="pencil-outline" size={18} color={theme.primary} />
                 </TouchableOpacity>
               )}
             </View>
@@ -243,6 +259,34 @@ export default function RecordScreen({ navigation }: Props) {
                 onAddPress={() => setCatEditorOpen(true)}
               />
             </View>
+
+            {/* タグ */}
+            {tags.length > 0 && (
+              <View style={styles.card}>
+                <Text style={styles.cardLabel}>タグ（任意・複数選択可）</Text>
+                <View style={styles.tagRow}>
+                  {tags.map((tag) => {
+                    const selected = selectedTags.includes(tag.key);
+                    return (
+                      <TouchableOpacity
+                        key={tag.key}
+                        style={[
+                          styles.tagChip,
+                          selected
+                            ? { backgroundColor: theme.primary, borderColor: theme.primary }
+                            : { backgroundColor: '#fff', borderColor: '#E0E0E0' },
+                        ]}
+                        onPress={() => toggleTag(tag.key)}
+                      >
+                        <Text style={[styles.tagChipText, { color: selected ? '#fff' : '#888' }]}>
+                          {tag.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </View>
+            )}
           </Animated.View>
         )}
       </ScrollView>
@@ -261,13 +305,9 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FFF5F8' },
 
   header: {
-    width: '100%',
-    alignItems: 'center',
-    paddingTop: 56,
-    paddingBottom: 14,
-    backgroundColor: '#FF6CAB',
-    borderBottomLeftRadius: 32,
-    borderBottomRightRadius: 32,
+    width: '100%', alignItems: 'center',
+    paddingTop: 56, paddingBottom: 14,
+    borderBottomLeftRadius: 32, borderBottomRightRadius: 32,
   },
   logoText: { fontSize: 28, fontStyle: 'italic', fontWeight: '800', color: '#fff', letterSpacing: 2 },
   headerSub: { fontSize: 13, color: 'rgba(255,255,255,0.85)', marginTop: 2 },
@@ -276,20 +316,18 @@ const styles = StyleSheet.create({
   scrollContent: { alignItems: 'center', paddingTop: 18, paddingBottom: 40 },
 
   hint: { fontSize: 17, color: '#333', marginBottom: 18, textAlign: 'center' },
-  hintBold: { color: '#FF6CAB', fontWeight: '800' },
+  hintBold: { fontWeight: '800' },
 
   micArea: { width: 120, height: 120, alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
-  pulseRing: { position: 'absolute', width: 120, height: 120, borderRadius: 60, backgroundColor: '#FF6CAB' },
+  pulseRing: { position: 'absolute', width: 120, height: 120, borderRadius: 60 },
   micButton: {
     width: 84, height: 84, borderRadius: 42, backgroundColor: '#fff',
     alignItems: 'center', justifyContent: 'center',
-    shadowColor: '#FF6CAB', shadowOpacity: 0.25, shadowRadius: 12, shadowOffset: { width: 0, height: 4 },
-    elevation: 8, borderWidth: 3, borderColor: '#FFD6EA',
+    shadowOpacity: 0.25, shadowRadius: 12, shadowOffset: { width: 0, height: 4 },
+    elevation: 8, borderWidth: 3,
   },
-  micButtonActive: { backgroundColor: '#FF6CAB', borderColor: '#FF6CAB' },
 
   statusText: { fontSize: 13, color: '#aaa', marginBottom: 12 },
-  statusTextActive: { color: '#FF6CAB', fontWeight: '600' },
   savedFlash: {
     flexDirection: 'row', alignItems: 'center', marginBottom: 12,
     backgroundColor: '#E0F7F6', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20,
@@ -300,17 +338,14 @@ const styles = StyleSheet.create({
 
   confirmBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
-    width: '88%', backgroundColor: '#FF6CAB', borderRadius: 18, paddingVertical: 15, marginBottom: 14,
-    shadowColor: '#FF6CAB', shadowOpacity: 0.35, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 6,
+    width: '88%', borderRadius: 18, paddingVertical: 15, marginBottom: 14,
+    shadowOpacity: 0.35, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 6,
   },
   confirmBtnText: { fontSize: 17, fontWeight: 'bold', color: '#fff' },
 
   card: {
-    width: '88%',
-    backgroundColor: '#fff',
-    borderRadius: 16,
-    padding: 14,
-    marginBottom: 14,
+    width: '88%', backgroundColor: '#fff', borderRadius: 16,
+    padding: 14, marginBottom: 14,
     shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 8, elevation: 3,
   },
   cardLabel: { fontSize: 11, color: '#aaa', marginBottom: 8 },
@@ -318,6 +353,13 @@ const styles = StyleSheet.create({
   transcriptText: { fontSize: 19, color: '#333', fontWeight: '600', flex: 1 },
   transcriptInput: {
     fontSize: 19, color: '#333', fontWeight: '600',
-    borderBottomWidth: 2, borderBottomColor: '#FF6CAB', paddingBottom: 4,
+    borderBottomWidth: 2, paddingBottom: 4,
   },
+
+  tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  tagChip: {
+    paddingHorizontal: 14, paddingVertical: 8,
+    borderRadius: 20, borderWidth: 1.5,
+  },
+  tagChipText: { fontSize: 14, fontWeight: '600' },
 });

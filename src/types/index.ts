@@ -5,6 +5,7 @@ export interface Expense {
   category: string;
   date: string;
   createdAt: string;
+  tags?: string[]; // タグキーの配列（任意）
 }
 
 // デフォルトカテゴリのキー（後方互換のために残す）

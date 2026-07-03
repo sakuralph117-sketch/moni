@@ -1,0 +1,2477 @@
+From 9c1e33b5cae24f5c10cd1839ed96e86e9c0c9fed Mon Sep 17 00:00:00 2001
+From: Moni Dev <dev@moni.app>
+Date: Thu, 2 Jul 2026 22:52:09 +0000
+Subject: [PATCH] =?UTF-8?q?feat:=20=E3=82=AB=E3=83=86=E3=82=B4=E3=83=AA?=
+ =?UTF-8?q?=E3=81=AE=E8=BF=BD=E5=8A=A0=E3=83=BB=E8=89=B2/=E3=82=A2?=
+ =?UTF-8?q?=E3=82=A4=E3=82=B3=E3=83=B3=E9=81=B8=E6=8A=9E=E3=80=81=E6=97=A5?=
+ =?UTF-8?q?=E4=BB=98=E5=A4=89=E6=9B=B4=E3=80=81=E3=82=AB=E3=83=86=E3=82=B4?=
+ =?UTF-8?q?=E3=83=AA=E9=81=B8=E6=8A=9EUI=E3=81=AE=E6=94=B9=E5=96=84?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- カテゴリをAsyncStorageで動的管理（追加・編集・削除・色/アイコン変更）
+- CategoryContextで全画面が同じカテゴリ一覧を共有
+- 記録/ホーム/編集の各画面に日付ピッカー（今日/昨日クイック＋カレンダー）を追加
+- 大きめチップのCategorySelectorでカテゴリ変更を容易に
+- レポート画面の歯車からカテゴリ管理画面を開ける
+- 履歴の編集で内容/金額を分離、日付も編集可能に
+- 記録画面は確定後に画面遷移せず続けて入力できるUIに
+- ホームの「もっと見る」で履歴タブへ遷移
+- v1.2.0 / iOS buildNumber 11
+---
+ App.tsx                                  |   3 +
+ app.json                                 |   6 +-
+ package-lock.json                        |   6 +-
+ src/components/CategoryEditorModal.tsx   | 223 +++++++++++
+ src/components/CategorySelector.tsx      |  97 +++++
+ src/components/DatePickerField.tsx       | 253 +++++++++++++
+ src/components/ManageCategoriesModal.tsx | 105 ++++++
+ src/constants/categories.ts              | 126 +++++--
+ src/context/CategoryContext.tsx          |  82 ++++
+ src/screens/HistoryScreen.tsx            | 240 +++++-------
+ src/screens/HomeScreen.tsx               | 117 ++++--
+ src/screens/RecordScreen.tsx             | 462 ++++++++---------------
+ src/screens/ReportScreen.tsx             |  19 +-
+ src/types/index.ts                       |  17 +
+ src/utils/categoryStorage.ts             |  74 ++++
+ src/utils/parseExpense.ts                |  28 +-
+ 16 files changed, 1339 insertions(+), 519 deletions(-)
+ create mode 100644 src/components/CategoryEditorModal.tsx
+ create mode 100644 src/components/CategorySelector.tsx
+ create mode 100644 src/components/DatePickerField.tsx
+ create mode 100644 src/components/ManageCategoriesModal.tsx
+ create mode 100644 src/context/CategoryContext.tsx
+ create mode 100644 src/utils/categoryStorage.ts
+
+diff --git a/App.tsx b/App.tsx
+index bd8efc6..b26a6c6 100644
+--- a/App.tsx
++++ b/App.tsx
+@@ -9,11 +9,13 @@ import HomeScreen from './src/screens/HomeScreen';
+ import RecordScreen from './src/screens/RecordScreen';
+ import HistoryScreen from './src/screens/HistoryScreen';
+ import ReportScreen from './src/screens/ReportScreen';
++import { CategoryProvider } from './src/context/CategoryContext';
+ 
+ const Tab = createBottomTabNavigator();
+ 
+ export default function App() {
+   return (
++    <CategoryProvider>
+     <NavigationContainer>
+       <StatusBar style="light" />
+       <Tab.Navigator
+@@ -82,6 +84,7 @@ export default function App() {
+         />
+       </Tab.Navigator>
+     </NavigationContainer>
++    </CategoryProvider>
+   );
+ }
+ 
+diff --git a/app.json b/app.json
+index 085dd91..bc768fb 100644
+--- a/app.json
++++ b/app.json
+@@ -2,7 +2,7 @@
+   "expo": {
+     "name": "Moni",
+     "slug": "moni",
+-    "version": "1.1.0",
++    "version": "1.2.0",
+     "orientation": "portrait",
+     "icon": "./assets/icon.png",
+     "userInterfaceStyle": "light",
+@@ -15,7 +15,7 @@
+       "supportsTablet": false,
+       "requiresFullScreen": true,
+       "bundleIdentifier": "jp.moni.app",
+-      "buildNumber": "10",
++      "buildNumber": "11",
+       "infoPlist": {
+         "NSMicrophoneUsageDescription": "音声で支出を記録するためにマイクを使用します",
+         "NSSpeechRecognitionUsageDescription": "音声入力で支出を記録するために使用します",
+@@ -55,4 +55,4 @@
+       }
+     }
+   }
+-}
++}
+\ No newline at end of file
+diff --git a/package-lock.json b/package-lock.json
+index e5dcf48..63a291e 100644
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -2881,7 +2881,7 @@
+       "version": "19.1.17",
+       "resolved": "https://registry.npmjs.org/@types/react/-/react-19.1.17.tgz",
+       "integrity": "sha512-Qec1E3mhALmaspIrhWt9jkQMNdw6bReVu64mjvhbhq2NFPftLPVr+l1SZgmw/66WwBNpDh7ao5AT6gF5v41PFA==",
+-      "dev": true,
++      "devOptional": true,
+       "license": "MIT",
+       "dependencies": {
+         "csstype": "^3.0.2"
+@@ -3917,7 +3917,7 @@
+       "version": "3.2.3",
+       "resolved": "https://registry.npmjs.org/csstype/-/csstype-3.2.3.tgz",
+       "integrity": "sha512-z1HGKcYy2xA8AGQfwrn0PAy+PB7X/GSj3UVJW9qKyn43xWa+gl5nXmU4qqLMRzWVLFC8KusUX8T/0kCiOYpAIQ==",
+-      "dev": true,
++      "devOptional": true,
+       "license": "MIT"
+     },
+     "node_modules/debug": {
+@@ -8030,7 +8030,7 @@
+       "version": "5.9.3",
+       "resolved": "https://registry.npmjs.org/typescript/-/typescript-5.9.3.tgz",
+       "integrity": "sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw==",
+-      "dev": true,
++      "devOptional": true,
+       "license": "Apache-2.0",
+       "bin": {
+         "tsc": "bin/tsc",
+diff --git a/src/components/CategoryEditorModal.tsx b/src/components/CategoryEditorModal.tsx
+new file mode 100644
+index 0000000..d568f2f
+--- /dev/null
++++ b/src/components/CategoryEditorModal.tsx
+@@ -0,0 +1,223 @@
++import React, { useState, useEffect } from 'react';
++import {
++  View, Text, StyleSheet, TouchableOpacity, TextInput, Modal,
++  ScrollView, KeyboardAvoidingView, Platform, Alert,
++} from 'react-native';
++import { Ionicons } from '@expo/vector-icons';
++import { Category } from '../types';
++import { COLOR_PALETTE, ICON_CHOICES } from '../constants/categories';
++
++type Props = {
++  visible: boolean;
++  /** 編集対象。null なら新規追加モード */
++  target: Category | null;
++  onClose: () => void;
++  onSave: (data: { label: string; ionicon: string; color: string; bgColor: string }) => void;
++  onDelete?: (key: string) => void;
++};
++
++export default function CategoryEditorModal({
++  visible, target, onClose, onSave, onDelete,
++}: Props) {
++  const [label, setLabel] = useState('');
++  const [colorIdx, setColorIdx] = useState(0);
++  const [icon, setIcon] = useState(ICON_CHOICES[0]);
++
++  useEffect(() => {
++    if (visible) {
++      if (target) {
++        setLabel(target.label);
++        const idx = COLOR_PALETTE.findIndex((p) => p.color === target.color);
++        setColorIdx(idx >= 0 ? idx : 0);
++        setIcon(target.ionicon);
++      } else {
++        setLabel('');
++        setColorIdx(1); // ピンク
++        setIcon(ICON_CHOICES[0]);
++      }
++    }
++  }, [visible, target]);
++
++  const isEdit = !!target;
++  const canDelete = isEdit && target?.key !== 'other' && !!onDelete;
++  const palette = COLOR_PALETTE[colorIdx];
++
++  const handleSave = () => {
++    const name = label.trim();
++    if (!name) {
++      Alert.alert('名前を入力してね', 'カテゴリ名を入力してください');
++      return;
++    }
++    onSave({
++      label: name,
++      ionicon: icon,
++      color: palette.color,
++      bgColor: palette.bgColor,
++    });
++  };
++
++  const handleDelete = () => {
++    if (!target || !onDelete) return;
++    Alert.alert(
++      'カテゴリを削除する？',
++      `「${target.label}」を削除します。\nこのカテゴリの過去の記録は「その他」扱いで表示されます。`,
++      [
++        { text: 'キャンセル', style: 'cancel' },
++        { text: '削除', style: 'destructive', onPress: () => onDelete(target.key) },
++      ]
++    );
++  };
++
++  return (
++    <Modal visible={visible} transparent animationType="slide">
++      <KeyboardAvoidingView
++        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
++        style={styles.overlay}
++      >
++        <View style={styles.card}>
++          {/* プレビュー */}
++          <View style={styles.previewRow}>
++            <View style={[styles.previewIcon, { backgroundColor: palette.bgColor }]}>
++              <Ionicons name={icon as any} size={26} color={palette.color} />
++            </View>
++            <Text style={styles.title}>
++              {isEdit ? 'カテゴリを編集' : 'カテゴリを追加'}
++            </Text>
++          </View>
++
++          <ScrollView showsVerticalScrollIndicator={false}>
++            {/* 名前 */}
++            <Text style={styles.sectionLabel}>名前</Text>
++            <TextInput
++              style={styles.input}
++              value={label}
++              onChangeText={setLabel}
++              placeholder="例：カフェ、サブスク、医療費"
++              placeholderTextColor="#ccc"
++              maxLength={10}
++            />
++
++            {/* 色 */}
++            <Text style={styles.sectionLabel}>色</Text>
++            <View style={styles.colorGrid}>
++              {COLOR_PALETTE.map((p, i) => (
++                <TouchableOpacity
++                  key={p.color}
++                  style={[
++                    styles.colorSwatch,
++                    { backgroundColor: p.color },
++                    colorIdx === i && styles.colorSwatchActive,
++                  ]}
++                  onPress={() => setColorIdx(i)}
++                >
++                  {colorIdx === i && <Ionicons name="checkmark" size={18} color="#fff" />}
++                </TouchableOpacity>
++              ))}
++            </View>
++
++            {/* アイコン */}
++            <Text style={styles.sectionLabel}>アイコン</Text>
++            <View style={styles.iconGrid}>
++              {ICON_CHOICES.map((ic) => (
++                <TouchableOpacity
++                  key={ic}
++                  style={[
++                    styles.iconChoice,
++                    icon === ic && { borderColor: palette.color, backgroundColor: palette.bgColor },
++                  ]}
++                  onPress={() => setIcon(ic)}
++                >
++                  <Ionicons
++                    name={ic as any}
++                    size={22}
++                    color={icon === ic ? palette.color : '#888'}
++                  />
++                </TouchableOpacity>
++              ))}
++            </View>
++          </ScrollView>
++
++          {/* ボタン */}
++          <TouchableOpacity
++            style={[styles.saveBtn, { backgroundColor: palette.color }]}
++            onPress={handleSave}
++          >
++            <Text style={styles.saveText}>{isEdit ? '保存する' : '追加する'}</Text>
++          </TouchableOpacity>
++
++          {canDelete && (
++            <TouchableOpacity style={styles.deleteBtn} onPress={handleDelete}>
++              <Text style={styles.deleteText}>このカテゴリを削除</Text>
++            </TouchableOpacity>
++          )}
++
++          <TouchableOpacity style={styles.cancelBtn} onPress={onClose}>
++            <Text style={styles.cancelText}>キャンセル</Text>
++          </TouchableOpacity>
++        </View>
++      </KeyboardAvoidingView>
++    </Modal>
++  );
++}
++
++const styles = StyleSheet.create({
++  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.4)' },
++  card: {
++    backgroundColor: '#fff',
++    borderTopLeftRadius: 28,
++    borderTopRightRadius: 28,
++    padding: 24,
++    paddingBottom: 40,
++    maxHeight: '88%',
++  },
++  previewRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 16 },
++  previewIcon: {
++    width: 46, height: 46, borderRadius: 23,
++    alignItems: 'center', justifyContent: 'center', marginRight: 12,
++  },
++  title: { fontSize: 20, fontWeight: 'bold', color: '#333' },
++
++  sectionLabel: { fontSize: 13, color: '#999', marginBottom: 8, marginTop: 8, fontWeight: '600' },
++  input: {
++    borderWidth: 2,
++    borderColor: '#FF6CAB',
++    borderRadius: 14,
++    padding: 14,
++    fontSize: 16,
++    color: '#333',
++    marginBottom: 8,
++  },
++
++  colorGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginBottom: 8 },
++  colorSwatch: {
++    width: 40, height: 40, borderRadius: 20,
++    alignItems: 'center', justifyContent: 'center',
++  },
++  colorSwatchActive: {
++    borderWidth: 3,
++    borderColor: '#fff',
++    shadowColor: '#000',
++    shadowOpacity: 0.25,
++    shadowRadius: 4,
++    elevation: 4,
++  },
++
++  iconGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 12 },
++  iconChoice: {
++    width: 46, height: 46, borderRadius: 14,
++    alignItems: 'center', justifyContent: 'center',
++    borderWidth: 2, borderColor: '#F0F0F0', backgroundColor: '#FAFAFA',
++  },
++
++  saveBtn: {
++    borderRadius: 14,
++    paddingVertical: 16,
++    alignItems: 'center',
++    marginTop: 8,
++  },
++  saveText: { fontSize: 16, fontWeight: 'bold', color: '#fff' },
++  deleteBtn: { alignItems: 'center', paddingVertical: 12, marginTop: 4 },
++  deleteText: { fontSize: 14, color: '#FF6B6B', fontWeight: '600' },
++  cancelBtn: { alignItems: 'center', paddingVertical: 10 },
++  cancelText: { fontSize: 15, color: '#999' },
++});
+diff --git a/src/components/CategorySelector.tsx b/src/components/CategorySelector.tsx
+new file mode 100644
+index 0000000..ad82455
+--- /dev/null
++++ b/src/components/CategorySelector.tsx
+@@ -0,0 +1,97 @@
++import React from 'react';
++import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
++import { Ionicons } from '@expo/vector-icons';
++import CategoryIcon from './CategoryIcon';
++import { Category } from '../types';
++
++type Props = {
++  categories: Category[];
++  selectedKey: string;
++  onSelect: (key: string) => void;
++  onAddPress?: () => void;   // 「＋追加」タップ
++};
++
++/**
++ * 大きめのカテゴリチップを折り返し表示する選択UI。
++ * タップ領域を広げて「カテゴリ変更のしにくさ」を解消する。
++ */
++export default function CategorySelector({
++  categories, selectedKey, onSelect, onAddPress,
++}: Props) {
++  return (
++    <View style={styles.grid}>
++      {categories.map((cat) => {
++        const active = selectedKey === cat.key;
++        return (
++          <TouchableOpacity
++            key={cat.key}
++            style={[
++              styles.chip,
++              active && { borderColor: cat.color, backgroundColor: cat.bgColor },
++            ]}
++            onPress={() => onSelect(cat.key)}
++            activeOpacity={0.7}
++          >
++            <CategoryIcon category={cat} size={30} />
++            <Text
++              style={[styles.chipLabel, active && { color: cat.color, fontWeight: '800' }]}
++              numberOfLines={1}
++            >
++              {cat.label}
++            </Text>
++          </TouchableOpacity>
++        );
++      })}
++
++      {onAddPress && (
++        <TouchableOpacity style={styles.addChip} onPress={onAddPress} activeOpacity={0.7}>
++          <View style={styles.addIcon}>
++            <Ionicons name="add" size={22} color="#FF6CAB" />
++          </View>
++          <Text style={styles.addLabel}>追加</Text>
++        </TouchableOpacity>
++      )}
++    </View>
++  );
++}
++
++const styles = StyleSheet.create({
++  grid: {
++    flexDirection: 'row',
++    flexWrap: 'wrap',
++    gap: 10,
++  },
++  chip: {
++    flexDirection: 'row',
++    alignItems: 'center',
++    paddingVertical: 10,
++    paddingHorizontal: 14,
++    borderRadius: 16,
++    borderWidth: 2,
++    borderColor: '#F0F0F0',
++    backgroundColor: '#fff',
++  },
++  chipLabel: {
++    fontSize: 14,
++    color: '#555',
++    marginLeft: 8,
++    fontWeight: '600',
++  },
++  addChip: {
++    flexDirection: 'row',
++    alignItems: 'center',
++    paddingVertical: 10,
++    paddingHorizontal: 14,
++    borderRadius: 16,
++    borderWidth: 2,
++    borderStyle: 'dashed',
++    borderColor: '#FFB3D1',
++    backgroundColor: '#FFF5F8',
++  },
++  addIcon: {
++    width: 30, height: 30, borderRadius: 15,
++    alignItems: 'center', justifyContent: 'center',
++    backgroundColor: '#FFE0F0',
++  },
++  addLabel: { fontSize: 14, color: '#FF6CAB', marginLeft: 8, fontWeight: '700' },
++});
+diff --git a/src/components/DatePickerField.tsx b/src/components/DatePickerField.tsx
+new file mode 100644
+index 0000000..07ea53b
+--- /dev/null
++++ b/src/components/DatePickerField.tsx
+@@ -0,0 +1,253 @@
++import React, { useState } from 'react';
++import {
++  View, Text, StyleSheet, TouchableOpacity, Modal, ScrollView,
++} from 'react-native';
++import { Ionicons } from '@expo/vector-icons';
++
++type Props = {
++  /** ISO文字列の日付 */
++  value: string;
++  onChange: (iso: string) => void;
++};
++
++const WEEK = ['日', '月', '火', '水', '木', '金', '土'];
++
++function startOfDay(d: Date): Date {
++  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
++}
++
++function isSameDay(a: Date, b: Date): boolean {
++  return a.getFullYear() === b.getFullYear()
++    && a.getMonth() === b.getMonth()
++    && a.getDate() === b.getDate();
++}
++
++function formatLabel(d: Date): string {
++  const today = startOfDay(new Date());
++  const yesterday = new Date(today);
++  yesterday.setDate(today.getDate() - 1);
++  if (isSameDay(d, today)) return '今日';
++  if (isSameDay(d, yesterday)) return '昨日';
++  return `${d.getMonth() + 1}月${d.getDate()}日(${WEEK[d.getDay()]})`;
++}
++
++/**
++ * 「簡単入力」重視の日付フィールド。
++ * ・普段は「今日／昨日」のクイックボタンで1タップ
++ * ・それ以外はカレンダーを開いて選ぶ
++ * 追加のネイティブ依存なしで動作する自作カレンダー。
++ */
++export default function DatePickerField({ value, onChange }: Props) {
++  const selected = value ? new Date(value) : new Date();
++  const [calOpen, setCalOpen] = useState(false);
++  const [viewYear, setViewYear] = useState(selected.getFullYear());
++  const [viewMonth, setViewMonth] = useState(selected.getMonth()); // 0-11
++
++  const today = startOfDay(new Date());
++  const yesterday = new Date(today);
++  yesterday.setDate(today.getDate() - 1);
++
++  const isToday = isSameDay(startOfDay(selected), today);
++  const isYesterday = isSameDay(startOfDay(selected), yesterday);
++
++  const setDate = (d: Date) => {
++    // 元の時刻を保持しつつ日付だけ差し替え
++    const base = value ? new Date(value) : new Date();
++    const next = new Date(d.getFullYear(), d.getMonth(), d.getDate(),
++      base.getHours(), base.getMinutes(), base.getSeconds());
++    onChange(next.toISOString());
++  };
++
++  const openCalendar = () => {
++    setViewYear(selected.getFullYear());
++    setViewMonth(selected.getMonth());
++    setCalOpen(true);
++  };
++
++  // カレンダーのグリッド生成
++  const firstDay = new Date(viewYear, viewMonth, 1);
++  const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
++  const leadingBlanks = firstDay.getDay();
++  const cells: (number | null)[] = [];
++  for (let i = 0; i < leadingBlanks; i++) cells.push(null);
++  for (let d = 1; d <= daysInMonth; d++) cells.push(d);
++
++  const goPrevMonth = () => {
++    if (viewMonth === 0) { setViewYear((y) => y - 1); setViewMonth(11); }
++    else setViewMonth((m) => m - 1);
++  };
++  const goNextMonth = () => {
++    // 未来の月へは行かせない
++    const now = new Date();
++    if (viewYear > now.getFullYear() || (viewYear === now.getFullYear() && viewMonth >= now.getMonth())) return;
++    if (viewMonth === 11) { setViewYear((y) => y + 1); setViewMonth(0); }
++    else setViewMonth((m) => m + 1);
++  };
++  const canGoNext = !(viewYear > today.getFullYear()
++    || (viewYear === today.getFullYear() && viewMonth >= today.getMonth()));
++
++  return (
++    <View>
++      <View style={styles.quickRow}>
++        <TouchableOpacity
++          style={[styles.quickChip, isYesterday && styles.quickChipActive]}
++          onPress={() => setDate(yesterday)}
++        >
++          <Text style={[styles.quickText, isYesterday && styles.quickTextActive]}>昨日</Text>
++        </TouchableOpacity>
++        <TouchableOpacity
++          style={[styles.quickChip, isToday && styles.quickChipActive]}
++          onPress={() => setDate(today)}
++        >
++          <Text style={[styles.quickText, isToday && styles.quickTextActive]}>今日</Text>
++        </TouchableOpacity>
++        <TouchableOpacity
++          style={[styles.quickChip, styles.calChip, !isToday && !isYesterday && styles.quickChipActive]}
++          onPress={openCalendar}
++        >
++          <Ionicons
++            name="calendar-outline"
++            size={15}
++            color={!isToday && !isYesterday ? '#fff' : '#FF6CAB'}
++          />
++          <Text style={[styles.quickText, !isToday && !isYesterday && styles.quickTextActive, { marginLeft: 5 }]}>
++            {!isToday && !isYesterday ? formatLabel(selected) : '日付を選ぶ'}
++          </Text>
++        </TouchableOpacity>
++      </View>
++
++      <Modal visible={calOpen} transparent animationType="fade">
++        <TouchableOpacity
++          style={styles.calOverlay}
++          activeOpacity={1}
++          onPress={() => setCalOpen(false)}
++        >
++          <TouchableOpacity activeOpacity={1} style={styles.calCard}>
++            <View style={styles.calHeader}>
++              <TouchableOpacity onPress={goPrevMonth} style={styles.calArrow}>
++                <Ionicons name="chevron-back" size={22} color="#FF6CAB" />
++              </TouchableOpacity>
++              <Text style={styles.calTitle}>{viewYear}年 {viewMonth + 1}月</Text>
++              <TouchableOpacity onPress={goNextMonth} style={styles.calArrow} disabled={!canGoNext}>
++                <Ionicons name="chevron-forward" size={22} color={canGoNext ? '#FF6CAB' : '#DDD'} />
++              </TouchableOpacity>
++            </View>
++
++            <View style={styles.weekRow}>
++              {WEEK.map((w, i) => (
++                <Text key={w} style={[
++                  styles.weekLabel,
++                  i === 0 && { color: '#FF6B6B' },
++                  i === 6 && { color: '#5B8DEF' },
++                ]}>{w}</Text>
++              ))}
++            </View>
++
++            <View style={styles.grid}>
++              {cells.map((d, i) => {
++                if (d === null) return <View key={`b${i}`} style={styles.cell} />;
++                const cellDate = new Date(viewYear, viewMonth, d);
++                const isFuture = startOfDay(cellDate) > today;
++                const isSel = isSameDay(cellDate, startOfDay(selected));
++                return (
++                  <TouchableOpacity
++                    key={d}
++                    style={[styles.cell, isSel && styles.cellSelected]}
++                    disabled={isFuture}
++                    onPress={() => { setDate(cellDate); setCalOpen(false); }}
++                  >
++                    <Text style={[
++                      styles.cellText,
++                      isSel && styles.cellTextSelected,
++                      isFuture && styles.cellTextDisabled,
++                    ]}>{d}</Text>
++                  </TouchableOpacity>
++                );
++              })}
++            </View>
++
++            <TouchableOpacity style={styles.calClose} onPress={() => setCalOpen(false)}>
++              <Text style={styles.calCloseText}>閉じる</Text>
++            </TouchableOpacity>
++          </TouchableOpacity>
++        </TouchableOpacity>
++      </Modal>
++    </View>
++  );
++}
++
++const styles = StyleSheet.create({
++  quickRow: { flexDirection: 'row', gap: 8 },
++  quickChip: {
++    flexDirection: 'row',
++    alignItems: 'center',
++    justifyContent: 'center',
++    paddingVertical: 10,
++    paddingHorizontal: 12,
++    borderRadius: 12,
++    borderWidth: 2,
++    borderColor: '#FFD6EA',
++    backgroundColor: '#fff',
++  },
++  calChip: { flex: 1 },
++  quickChipActive: { backgroundColor: '#FF6CAB', borderColor: '#FF6CAB' },
++  quickText: { fontSize: 14, fontWeight: '700', color: '#FF6CAB' },
++  quickTextActive: { color: '#fff' },
++
++  calOverlay: {
++    flex: 1,
++    backgroundColor: 'rgba(0,0,0,0.4)',
++    justifyContent: 'center',
++    alignItems: 'center',
++    padding: 24,
++  },
++  calCard: {
++    width: '100%',
++    maxWidth: 360,
++    backgroundColor: '#fff',
++    borderRadius: 24,
++    padding: 20,
++  },
++  calHeader: {
++    flexDirection: 'row',
++    alignItems: 'center',
++    justifyContent: 'space-between',
++    marginBottom: 12,
++  },
++  calArrow: { padding: 6 },
++  calTitle: { fontSize: 17, fontWeight: '800', color: '#333' },
++  weekRow: { flexDirection: 'row', marginBottom: 6 },
++  weekLabel: { flex: 1, textAlign: 'center', fontSize: 12, color: '#999', fontWeight: '600' },
++  grid: { flexDirection: 'row', flexWrap: 'wrap' },
++  cell: {
++    width: `${100 / 7}%`,
++    aspectRatio: 1,
++    alignItems: 'center',
++    justifyContent: 'center',
++  },
++  cellSelected: {
++    // 内側の丸で選択を表現
++  },
++  cellText: { fontSize: 15, color: '#333' },
++  cellSelectedWrap: {},
++  cellTextSelected: {
++    color: '#fff',
++    fontWeight: '800',
++    backgroundColor: '#FF6CAB',
++    width: 34,
++    height: 34,
++    borderRadius: 17,
++    textAlign: 'center',
++    textAlignVertical: 'center',
++    lineHeight: 34,
++    overflow: 'hidden',
++  },
++  cellTextDisabled: { color: '#DDD' },
++
++  calClose: {
++    marginTop: 14,
++    alignItems: 'center',
++    paddingVertical: 12,
++  },
++  calCloseText: { fontSize: 15, color: '#999', fontWeight: '600' },
++});
+diff --git a/src/components/ManageCategoriesModal.tsx b/src/components/ManageCategoriesModal.tsx
+new file mode 100644
+index 0000000..1bf78c4
+--- /dev/null
++++ b/src/components/ManageCategoriesModal.tsx
+@@ -0,0 +1,105 @@
++import React, { useState } from 'react';
++import {
++  View, Text, StyleSheet, TouchableOpacity, Modal, ScrollView,
++} from 'react-native';
++import { Ionicons } from '@expo/vector-icons';
++import { Category } from '../types';
++import { useCategories } from '../context/CategoryContext';
++import CategoryIcon from './CategoryIcon';
++import CategoryEditorModal from './CategoryEditorModal';
++
++type Props = {
++  visible: boolean;
++  onClose: () => void;
++};
++
++/**
++ * カテゴリ管理画面（一覧＋追加／編集／削除）。
++ * 各行タップで編集、右下の「＋」で追加。
++ */
++export default function ManageCategoriesModal({ visible, onClose }: Props) {
++  const { categories, addCategory, updateCategory, removeCategory } = useCategories();
++  const [editorOpen, setEditorOpen] = useState(false);
++  const [editTarget, setEditTarget] = useState<Category | null>(null);
++
++  const openAdd = () => { setEditTarget(null); setEditorOpen(true); };
++  const openEdit = (cat: Category) => { setEditTarget(cat); setEditorOpen(true); };
++
++  const handleSave = async (data: { label: string; ionicon: string; color: string; bgColor: string }) => {
++    if (editTarget) {
++      await updateCategory({ ...editTarget, ...data });
++    } else {
++      await addCategory({ ...data, icon: '🏷️' });
++    }
++    setEditorOpen(false);
++  };
++
++  const handleDelete = async (key: string) => {
++    await removeCategory(key);
++    setEditorOpen(false);
++  };
++
++  return (
++    <Modal visible={visible} transparent animationType="slide">
++      <View style={styles.overlay}>
++        <View style={styles.card}>
++          <View style={styles.headerRow}>
++            <Text style={styles.title}>カテゴリの管理</Text>
++            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
++              <Ionicons name="close" size={24} color="#999" />
++            </TouchableOpacity>
++          </View>
++
++          <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 420 }}>
++            {categories.map((cat) => (
++              <TouchableOpacity key={cat.key} style={styles.row} onPress={() => openEdit(cat)}>
++                <CategoryIcon category={cat} size={44} />
++                <Text style={styles.rowLabel}>{cat.label}</Text>
++                {cat.key === 'other' ? (
++                  <Text style={styles.fixedTag}>固定</Text>
++                ) : (
++                  <Ionicons name="chevron-forward" size={20} color="#ccc" />
++                )}
++              </TouchableOpacity>
++            ))}
++          </ScrollView>
++
++          <TouchableOpacity style={styles.addBtn} onPress={openAdd}>
++            <Ionicons name="add-circle" size={22} color="#fff" />
++            <Text style={styles.addText}>  新しいカテゴリを追加</Text>
++          </TouchableOpacity>
++        </View>
++      </View>
++
++      <CategoryEditorModal
++        visible={editorOpen}
++        target={editTarget}
++        onClose={() => setEditorOpen(false)}
++        onSave={handleSave}
++        onDelete={handleDelete}
++      />
++    </Modal>
++  );
++}
++
++const styles = StyleSheet.create({
++  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.4)' },
++  card: {
++    backgroundColor: '#fff', borderTopLeftRadius: 28, borderTopRightRadius: 28,
++    padding: 24, paddingBottom: 40,
++  },
++  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
++  title: { fontSize: 20, fontWeight: 'bold', color: '#333' },
++  closeBtn: { padding: 4 },
++  row: {
++    flexDirection: 'row', alignItems: 'center',
++    paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#F5F5F5',
++  },
++  rowLabel: { flex: 1, fontSize: 16, color: '#333', fontWeight: '600', marginLeft: 14 },
++  fixedTag: { fontSize: 12, color: '#bbb' },
++  addBtn: {
++    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
++    backgroundColor: '#FF6CAB', borderRadius: 16, paddingVertical: 15, marginTop: 16,
++  },
++  addText: { fontSize: 16, fontWeight: 'bold', color: '#fff' },
++});
+diff --git a/src/constants/categories.ts b/src/constants/categories.ts
+index 1465409..83e6d15 100644
+--- a/src/constants/categories.ts
++++ b/src/constants/categories.ts
+@@ -1,29 +1,103 @@
+-import { CategoryKey } from '../types';
++import { Category, CategoryKey } from '../types';
+ 
+-export type CategoryConfig = {
+-  label: string;
+-  icon: string;       // 絵文字（後方互換用）
+-  ionicon: string;    // @expo/vector-icons Ionicons アイコン名
+-  color: string;      // アクセントカラー
+-  bgColor: string;    // アイコン背景色
+-};
++/**
++ * @deprecated 後方互換用の型エイリアス。
++ * 新しいコードでは types/index.ts の Category を使う。
++ */
++export type CategoryConfig = Category;
+ 
+-export const CATEGORIES: Record<CategoryKey, CategoryConfig> = {
+-  food:          { label: '食費',         icon: '🍱', ionicon: 'restaurant-outline',  color: '#FF6B6B', bgColor: '#FFE8E8' },
+-  transport:     { label: '交通費',       icon: '🚃', ionicon: 'train-outline',        color: '#4ECDC4', bgColor: '#E0F7F6' },
+-  convenience:   { label: 'コンビニ',     icon: '🏪', ionicon: 'storefront-outline',   color: '#45B7D1', bgColor: '#E0F4FB' },
+-  beauty:        { label: '美容',         icon: '💄', ionicon: 'color-palette-outline', color: '#FF6CAB', bgColor: '#FFE0F0' },
+-  entertainment: { label: '娯楽',         icon: '🎮', ionicon: 'game-controller-outline', color: '#BB8FCE', bgColor: '#F3E8FF' },
+-  shopping:      { label: 'ショッピング', icon: '🛍️', ionicon: 'bag-handle-outline',   color: '#F0A500', bgColor: '#FFF3D0' },
+-  other:         { label: 'その他',       icon: '💰', ionicon: 'ellipsis-horizontal-circle-outline', color: '#95A5A6', bgColor: '#F0F0F0' },
+-};
++// ─────────────────────────────────────────
++// デフォルトカテゴリ（初回起動時に AsyncStorage へ書き込まれる）
++// ユーザーは追加・色変更・名前変更ができる。
++// ─────────────────────────────────────────
++export const DEFAULT_CATEGORIES: Category[] = [
++  { key: 'food',          label: '食費',         icon: '🍱', ionicon: 'restaurant-outline',              color: '#FF6B6B', bgColor: '#FFE8E8', isDefault: true,
++    keywords: ['ランチ', '昼食', '夕食', '朝食', '食事', 'ごはん', 'ご飯', 'カフェ', 'コーヒー', 'マック', 'マクドナルド', 'スタバ', 'スターバックス', 'ファミレス', 'ラーメン', '定食', 'お昼', 'ディナー', '居酒屋', '飲み会'] },
++  { key: 'transport',     label: '交通費',       icon: '🚃', ionicon: 'train-outline',                   color: '#4ECDC4', bgColor: '#E0F7F6', isDefault: true,
++    keywords: ['電車', 'バス', 'タクシー', '交通', 'suica', 'スイカ', 'pasmo', 'パスモ', 'ic', '乗車', '運賃', 'ガソリン', '駐車'] },
++  { key: 'convenience',   label: 'コンビニ',     icon: '🏪', ionicon: 'storefront-outline',              color: '#45B7D1', bgColor: '#E0F4FB', isDefault: true,
++    keywords: ['コンビニ', 'セブン', 'ローソン', 'ファミマ', 'ミニストップ', 'デイリー'] },
++  { key: 'beauty',        label: '美容',         icon: '💄', ionicon: 'color-palette-outline',           color: '#FF6CAB', bgColor: '#FFE0F0', isDefault: true,
++    keywords: ['化粧品', 'コスメ', '美容', 'ドラッグ', '薬局', 'マツキヨ', 'ウエルシア', 'スキンケア', 'シャンプー', '美容院', '美容室', 'ネイル', 'サロン'] },
++  { key: 'entertainment', label: '娯楽',         icon: '🎮', ionicon: 'game-controller-outline',         color: '#BB8FCE', bgColor: '#F3E8FF', isDefault: true,
++    keywords: ['映画', 'ゲーム', 'カラオケ', '遊び', '娯楽', 'アミューズ', 'ライブ', 'コンサート', 'netflix', 'ネトフリ', 'サブスク'] },
++  { key: 'shopping',      label: 'ショッピング', icon: '🛍️', ionicon: 'bag-handle-outline',              color: '#F0A500', bgColor: '#FFF3D0', isDefault: true,
++    keywords: ['ショッピング', 'ユニクロ', 'ファッション', '服', '洋服', 'zara', 'h&m', 'amazon', 'アマゾン', '通販', 'ニトリ', '楽天', '雑貨'] },
++  { key: 'other',         label: 'その他',       icon: '💰', ionicon: 'ellipsis-horizontal-circle-outline', color: '#95A5A6', bgColor: '#F0F0F0', isDefault: true,
++    keywords: [] },
++];
+ 
+-export const CATEGORY_KEYWORDS: Record<CategoryKey, string[]> = {
+-  food: ['ランチ', '昼食', '夕食', '朝食', '食事', 'ごはん', 'ご飯', 'カフェ', 'コーヒー', 'マック', 'ファミレス', 'ラーメン', '定食', 'お昼', 'ディナー'],
+-  transport: ['電車', 'バス', 'タクシー', '交通', 'suica', 'スイカ', 'ic', '乗車', '運賃'],
+-  convenience: ['コンビニ', 'セブン', 'ローソン', 'ファミマ', 'ミニストップ'],
+-  beauty: ['化粧品', 'コスメ', '美容', 'ドラッグ', '薬局', 'マツキヨ', 'ウエルシア', 'スキンケア', 'シャンプー'],
+-  entertainment: ['映画', 'ゲーム', 'カラオケ', '遊び', '娯楽', 'アミューズ', 'ライブ'],
+-  shopping: ['ショッピング', 'ユニクロ', 'ファッション', '服', '洋服', 'zara', 'h&m', 'amazon', '通販'],
+-  other: [],
+-};
++// ─────────────────────────────────────────
++// 後方互換：一部の古いコードが CATEGORIES を参照している場合の
++// フォールバック（Record 形式）。基本は Context 経由で取得すること。
++// ─────────────────────────────────────────
++export const CATEGORIES: Record<string, Category> = DEFAULT_CATEGORIES.reduce(
++  (acc, c) => {
++    acc[c.key] = c;
++    return acc;
++  },
++  {} as Record<string, Category>
++);
++
++// ─────────────────────────────────────────
++// カラーパレット（カテゴリの色選択で使う）
++// color（濃い）と bgColor（淡い）をペアで持つ。
++// ─────────────────────────────────────────
++export const COLOR_PALETTE: { color: string; bgColor: string }[] = [
++  { color: '#FF6B6B', bgColor: '#FFE8E8' }, // 赤
++  { color: '#FF6CAB', bgColor: '#FFE0F0' }, // ピンク
++  { color: '#F0A500', bgColor: '#FFF3D0' }, // オレンジ
++  { color: '#F9C846', bgColor: '#FFF7DB' }, // イエロー
++  { color: '#7BC96F', bgColor: '#E7F6E3' }, // グリーン
++  { color: '#4ECDC4', bgColor: '#E0F7F6' }, // ティール
++  { color: '#45B7D1', bgColor: '#E0F4FB' }, // ブルー
++  { color: '#5B8DEF', bgColor: '#E6EEFF' }, // インディゴ
++  { color: '#BB8FCE', bgColor: '#F3E8FF' }, // パープル
++  { color: '#A0785A', bgColor: '#F0E7DF' }, // ブラウン
++  { color: '#95A5A6', bgColor: '#F0F0F0' }, // グレー
++  { color: '#2C3E50', bgColor: '#E4E7EB' }, // ネイビー
++];
++
++// ─────────────────────────────────────────
++// アイコン候補（カテゴリ追加/編集で選ぶ）
++// @expo/vector-icons の Ionicons 名
++// ─────────────────────────────────────────
++export const ICON_CHOICES: string[] = [
++  'restaurant-outline',
++  'cafe-outline',
++  'fast-food-outline',
++  'train-outline',
++  'car-outline',
++  'bus-outline',
++  'storefront-outline',
++  'cart-outline',
++  'bag-handle-outline',
++  'shirt-outline',
++  'color-palette-outline',
++  'cut-outline',
++  'game-controller-outline',
++  'musical-notes-outline',
++  'film-outline',
++  'book-outline',
++  'medkit-outline',
++  'fitness-outline',
++  'home-outline',
++  'flash-outline',
++  'water-outline',
++  'gift-outline',
++  'paw-outline',
++  'airplane-outline',
++  'card-outline',
++  'cash-outline',
++  'wallet-outline',
++  'ellipsis-horizontal-circle-outline',
++];
++
++// キーワード辞書（後方互換）
++export const CATEGORY_KEYWORDS: Record<string, string[]> = DEFAULT_CATEGORIES.reduce(
++  (acc, c) => {
++    acc[c.key] = c.keywords ?? [];
++    return acc;
++  },
++  {} as Record<string, string[]>
++);
+diff --git a/src/context/CategoryContext.tsx b/src/context/CategoryContext.tsx
+new file mode 100644
+index 0000000..b1b0c7a
+--- /dev/null
++++ b/src/context/CategoryContext.tsx
+@@ -0,0 +1,82 @@
++import React, {
++  createContext, useContext, useState, useCallback, useEffect, ReactNode,
++} from 'react';
++import { Category } from '../types';
++import { DEFAULT_CATEGORIES } from '../constants/categories';
++import {
++  loadCategories, addCategory as addCat, updateCategory as updCat,
++  deleteCategory as delCat, generateCategoryKey,
++} from '../utils/categoryStorage';
++
++type CategoryContextValue = {
++  categories: Category[];
++  ready: boolean;
++  reload: () => Promise<void>;
++  addCategory: (data: Omit<Category, 'key'>) => Promise<Category>;
++  updateCategory: (cat: Category) => Promise<void>;
++  removeCategory: (key: string) => Promise<void>;
++  getCategory: (key: string) => Category;
++};
++
++const fallbackOther = DEFAULT_CATEGORIES.find((c) => c.key === 'other')!;
++
++const CategoryContext = createContext<CategoryContextValue>({
++  categories: DEFAULT_CATEGORIES,
++  ready: false,
++  reload: async () => {},
++  addCategory: async () => fallbackOther,
++  updateCategory: async () => {},
++  removeCategory: async () => {},
++  getCategory: () => fallbackOther,
++});
++
++export function CategoryProvider({ children }: { children: ReactNode }) {
++  const [categories, setCategories] = useState<Category[]>(DEFAULT_CATEGORIES);
++  const [ready, setReady] = useState(false);
++
++  const reload = useCallback(async () => {
++    const list = await loadCategories();
++    setCategories(list);
++    setReady(true);
++  }, []);
++
++  useEffect(() => {
++    reload();
++  }, [reload]);
++
++  const addCategory = useCallback(async (data: Omit<Category, 'key'>) => {
++    const cat: Category = { ...data, key: generateCategoryKey() };
++    const next = await addCat(cat);
++    setCategories(next);
++    return cat;
++  }, []);
++
++  const updateCategory = useCallback(async (cat: Category) => {
++    const next = await updCat(cat);
++    setCategories(next);
++  }, []);
++
++  const removeCategory = useCallback(async (key: string) => {
++    const next = await delCat(key);
++    setCategories(next);
++  }, []);
++
++  const getCategory = useCallback(
++    (key: string) => categories.find((c) => c.key === key)
++      ?? categories.find((c) => c.key === 'other')
++      ?? fallbackOther,
++    [categories]
++  );
++
++  return (
++    <CategoryContext.Provider
++      value={{ categories, ready, reload, addCategory, updateCategory, removeCategory, getCategory }}
++    >
++      {children}
++    </CategoryContext.Provider>
++  );
++}
++
++export function useCategories() {
++  return useContext(CategoryContext);
++}
+diff --git a/src/screens/HistoryScreen.tsx b/src/screens/HistoryScreen.tsx
+index a993024..dcac285 100644
+--- a/src/screens/HistoryScreen.tsx
++++ b/src/screens/HistoryScreen.tsx
+@@ -7,11 +7,14 @@ import { useFocusEffect } from '@react-navigation/native';
+ import { Ionicons } from '@expo/vector-icons';
+ import { Expense } from '../types';
+ import { loadExpenses, deleteExpense, updateExpense, getMonthlyExpenses } from '../utils/storage';
+-import { CATEGORIES, CategoryConfig } from '../constants/categories';
+-import { parseExpenseText } from '../utils/parseExpense';
++import { useCategories } from '../context/CategoryContext';
+ import CategoryIcon from '../components/CategoryIcon';
++import CategorySelector from '../components/CategorySelector';
++import CategoryEditorModal from '../components/CategoryEditorModal';
++import DatePickerField from '../components/DatePickerField';
+ 
+ export default function HistoryScreen() {
++  const { categories, getCategory, addCategory } = useCategories();
+   const [expenses, setExpenses] = useState<Expense[]>([]);
+ 
+   // ─── 月切り替え ───
+@@ -21,8 +24,11 @@ export default function HistoryScreen() {
+ 
+   // ─── 編集モーダル ───
+   const [editTarget, setEditTarget] = useState<Expense | null>(null);
+-  const [editText, setEditText] = useState('');
++  const [editLabel, setEditLabel] = useState('');
++  const [editAmount, setEditAmount] = useState('');
+   const [editCategory, setEditCategory] = useState('other');
++  const [editDate, setEditDate] = useState(new Date().toISOString());
++  const [catEditorOpen, setCatEditorOpen] = useState(false);
+ 
+   useFocusEffect(
+     useCallback(() => {
+@@ -33,14 +39,9 @@ export default function HistoryScreen() {
+   const filteredExpenses = getMonthlyExpenses(expenses, selectedYear, selectedMonth);
+ 
+   const goPrevMonth = () => {
+-    if (selectedMonth === 1) {
+-      setSelectedYear((y) => y - 1);
+-      setSelectedMonth(12);
+-    } else {
+-      setSelectedMonth((m) => m - 1);
+-    }
++    if (selectedMonth === 1) { setSelectedYear((y) => y - 1); setSelectedMonth(12); }
++    else { setSelectedMonth((m) => m - 1); }
+   };
+-
+   const goNextMonth = () => {
+     const nextYear = selectedMonth === 12 ? selectedYear + 1 : selectedYear;
+     const nextMonth = selectedMonth === 12 ? 1 : selectedMonth + 1;
+@@ -48,11 +49,8 @@ export default function HistoryScreen() {
+     setSelectedYear(nextYear);
+     setSelectedMonth(nextMonth);
+   };
++  const isCurrentMonth = selectedYear === now.getFullYear() && selectedMonth === now.getMonth() + 1;
+ 
+-  const isCurrentMonth =
+-    selectedYear === now.getFullYear() && selectedMonth === now.getMonth() + 1;
+-
+-  // ─── 削除 ───
+   const handleDelete = (id: string) => {
+     Alert.alert('削除する？', 'この記録を削除しますか？', [
+       { text: 'キャンセル', style: 'cancel' },
+@@ -60,7 +58,7 @@ export default function HistoryScreen() {
+         text: '削除', style: 'destructive', onPress: async () => {
+           const updated = await deleteExpense(id);
+           setExpenses(updated);
+-        }
++        },
+       },
+     ]);
+   };
+@@ -68,44 +66,49 @@ export default function HistoryScreen() {
+   // ─── 編集モーダルを開く ───
+   const openEdit = (item: Expense) => {
+     setEditTarget(item);
+-    setEditText(`${item.label} ${item.amount}円`);
++    setEditLabel(item.label);
++    setEditAmount(String(item.amount));
+     setEditCategory(item.category);
++    setEditDate(item.date);
+   };
+ 
+   // ─── 編集を保存 ───
+   const handleEditSave = async () => {
+     if (!editTarget) return;
+-    const { amount, label } = parseExpenseText(editText);
++    const amount = parseInt(editAmount.replace(/[^0-9]/g, ''), 10);
+     if (!amount || amount <= 0) {
+-      Alert.alert('金額が読み取れなかった💦', '「コンビニ 500円」のように入力してね');
++      Alert.alert('金額を入力してね', '例：500');
+       return;
+     }
+     const updated: Expense = {
+       ...editTarget,
+       amount,
+-      label: label || editTarget.label,
++      label: editLabel.trim() || editTarget.label,
+       category: editCategory,
++      date: editDate,
+     };
+     const next = await updateExpense(updated);
+     setExpenses(next);
+     setEditTarget(null);
+   };
+ 
++  const handleAddCategory = async (data: { label: string; ionicon: string; color: string; bgColor: string }) => {
++    const cat = await addCategory({ ...data, icon: '🏷️' });
++    setEditCategory(cat.key);
++    setCatEditorOpen(false);
++  };
++
+   const renderItem = ({ item }: { item: Expense }) => {
+-    const cat = CATEGORIES[item.category as keyof typeof CATEGORIES] || CATEGORIES.other;
++    const cat = getCategory(item.category);
+     const date = new Date(item.date);
+     return (
+       <View style={styles.item}>
+         <CategoryIcon category={cat} size={52} />
+         <View style={styles.info}>
+           <Text style={styles.label}>{item.label}</Text>
+-          <Text style={styles.date}>
+-            {date.getMonth() + 1}/{date.getDate()}
+-          </Text>
++          <Text style={styles.date}>{date.getMonth() + 1}/{date.getDate()}</Text>
+         </View>
+         <Text style={styles.amount}>¥{item.amount.toLocaleString()}</Text>
+-
+-        {/* 編集・削除ボタン */}
+         <View style={styles.actions}>
+           <TouchableOpacity onPress={() => openEdit(item)} style={styles.actionBtn}>
+             <Ionicons name="pencil-outline" size={18} color="#FF6CAB" />
+@@ -120,7 +123,6 @@ export default function HistoryScreen() {
+ 
+   return (
+     <View style={styles.container}>
+-      {/* ─── ヘッダー ─── */}
+       <View style={styles.header}>
+         <Text style={styles.title}>記録一覧</Text>
+         <View style={styles.monthSelector}>
+@@ -128,17 +130,12 @@ export default function HistoryScreen() {
+             <Text style={styles.arrowText}>‹</Text>
+           </TouchableOpacity>
+           <Text style={styles.monthLabel}>{selectedYear}年{selectedMonth}月</Text>
+-          <TouchableOpacity
+-            onPress={goNextMonth}
+-            style={styles.arrowBtn}
+-            disabled={isCurrentMonth}
+-          >
++          <TouchableOpacity onPress={goNextMonth} style={styles.arrowBtn} disabled={isCurrentMonth}>
+             <Text style={[styles.arrowText, isCurrentMonth && styles.arrowTextDisabled]}>›</Text>
+           </TouchableOpacity>
+         </View>
+       </View>
+ 
+-      {/* ─── リスト ─── */}
+       {filteredExpenses.length === 0 ? (
+         <View style={styles.empty}>
+           <Text style={styles.emptyIcon}>📝</Text>
+@@ -163,50 +160,65 @@ export default function HistoryScreen() {
+           style={styles.modalOverlay}
+         >
+           <View style={styles.modalContent}>
+-            <Text style={styles.modalTitle}>記録を編集</Text>
++            <ScrollView showsVerticalScrollIndicator={false}>
++              <Text style={styles.modalTitle}>記録を編集</Text>
+ 
+-            <Text style={styles.modalLabel}>内容・金額</Text>
+-            <TextInput
+-              style={styles.textInput}
+-              value={editText}
+-              onChangeText={setEditText}
+-              placeholder="例：コンビニ 500円"
+-              placeholderTextColor="#ccc"
+-              autoFocus
+-              returnKeyType="done"
+-            />
++              <View style={styles.row}>
++                <View style={styles.rowItemFlex}>
++                  <Text style={styles.modalLabel}>内容</Text>
++                  <TextInput
++                    style={styles.textInput}
++                    value={editLabel}
++                    onChangeText={setEditLabel}
++                    placeholder="例：コンビニ"
++                    placeholderTextColor="#ccc"
++                  />
++                </View>
++                <View style={styles.rowItemAmount}>
++                  <Text style={styles.modalLabel}>金額</Text>
++                  <TextInput
++                    style={styles.textInput}
++                    value={editAmount}
++                    onChangeText={setEditAmount}
++                    placeholder="500"
++                    placeholderTextColor="#ccc"
++                    keyboardType="number-pad"
++                  />
++                </View>
++              </View>
+ 
+-            <Text style={styles.modalLabel}>カテゴリ</Text>
+-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.catScroll}>
+-              {(Object.entries(CATEGORIES) as [string, CategoryConfig][]).map(([key, cat]) => (
+-                <TouchableOpacity
+-                  key={key}
+-                  onPress={() => setEditCategory(key)}
+-                  style={[
+-                    styles.catChip,
+-                    editCategory === key && { borderColor: cat.color, backgroundColor: cat.bgColor },
+-                  ]}
+-                >
+-                  <CategoryIcon category={cat} size={32} />
+-                  <Text style={[styles.catChipLabel, editCategory === key && { color: cat.color }]}>
+-                    {cat.label}
+-                  </Text>
+-                </TouchableOpacity>
+-              ))}
+-            </ScrollView>
++              <Text style={styles.modalLabel}>日付</Text>
++              <View style={{ marginBottom: 16 }}>
++                <DatePickerField value={editDate} onChange={setEditDate} />
++              </View>
+ 
+-            <TouchableOpacity style={styles.saveBtn} onPress={handleEditSave}>
+-              <Text style={styles.saveBtnText}>保存する</Text>
+-            </TouchableOpacity>
+-            <TouchableOpacity
+-              style={styles.cancelBtn}
+-              onPress={() => setEditTarget(null)}
+-            >
+-              <Text style={styles.cancelBtnText}>キャンセル</Text>
+-            </TouchableOpacity>
++              <Text style={styles.modalLabel}>カテゴリ</Text>
++              <View style={{ marginBottom: 20 }}>
++                <CategorySelector
++                  categories={categories}
++                  selectedKey={editCategory}
++                  onSelect={setEditCategory}
++                  onAddPress={() => setCatEditorOpen(true)}
++                />
++              </View>
++
++              <TouchableOpacity style={styles.saveBtn} onPress={handleEditSave}>
++                <Text style={styles.saveBtnText}>保存する</Text>
++              </TouchableOpacity>
++              <TouchableOpacity style={styles.cancelBtn} onPress={() => setEditTarget(null)}>
++                <Text style={styles.cancelBtnText}>キャンセル</Text>
++              </TouchableOpacity>
++            </ScrollView>
+           </View>
+         </KeyboardAvoidingView>
+       </Modal>
++
++      <CategoryEditorModal
++        visible={catEditorOpen}
++        target={null}
++        onClose={() => setCatEditorOpen(false)}
++        onSave={handleAddCategory}
++      />
+     </View>
+   );
+ }
+@@ -215,48 +227,21 @@ const styles = StyleSheet.create({
+   container: { flex: 1, backgroundColor: '#FFF5F8' },
+ 
+   header: {
+-    paddingTop: 56,
+-    paddingBottom: 16,
+-    paddingHorizontal: 20,
+-    backgroundColor: '#fff',
+-    borderBottomWidth: 1,
+-    borderBottomColor: '#F0F0F0',
+-  },
+-  title: {
+-    fontSize: 22,
+-    fontWeight: 'bold',
+-    color: '#333',
+-    textAlign: 'center',
+-    marginBottom: 14,
+-  },
+-  monthSelector: {
+-    flexDirection: 'row',
+-    alignItems: 'center',
+-    justifyContent: 'center',
++    paddingTop: 56, paddingBottom: 16, paddingHorizontal: 20,
++    backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#F0F0F0',
+   },
++  title: { fontSize: 22, fontWeight: 'bold', color: '#333', textAlign: 'center', marginBottom: 14 },
++  monthSelector: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+   arrowBtn: { paddingHorizontal: 16, paddingVertical: 6 },
+   arrowText: { fontSize: 26, color: '#FF6CAB', fontWeight: '600' },
+   arrowTextDisabled: { color: '#DDD' },
+-  monthLabel: {
+-    fontSize: 17,
+-    fontWeight: '700',
+-    color: '#333',
+-    minWidth: 110,
+-    textAlign: 'center',
+-  },
++  monthLabel: { fontSize: 17, fontWeight: '700', color: '#333', minWidth: 110, textAlign: 'center' },
+ 
+   list: { padding: 16, paddingTop: 12 },
+   item: {
+-    flexDirection: 'row',
+-    alignItems: 'center',
+-    backgroundColor: '#fff',
+-    borderRadius: 18,
+-    padding: 14,
+-    marginBottom: 10,
+-    shadowColor: '#000',
+-    shadowOpacity: 0.06,
+-    shadowRadius: 8,
+-    elevation: 2,
++    flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff',
++    borderRadius: 18, padding: 14, marginBottom: 10,
++    shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 8, elevation: 2,
+   },
+   info: { flex: 1, marginLeft: 14 },
+   label: { fontSize: 16, fontWeight: '600', color: '#333' },
+@@ -269,48 +254,23 @@ const styles = StyleSheet.create({
+   emptyIcon: { fontSize: 56, marginBottom: 16 },
+   emptyText: { fontSize: 15, color: '#aaa', textAlign: 'center', lineHeight: 24 },
+ 
+-  // ─── 編集モーダル ───
+   modalOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.4)' },
+   modalContent: {
+-    backgroundColor: '#fff',
+-    borderTopLeftRadius: 28,
+-    borderTopRightRadius: 28,
+-    padding: 24,
+-    paddingBottom: 44,
++    backgroundColor: '#fff', borderTopLeftRadius: 28, borderTopRightRadius: 28,
++    padding: 24, paddingBottom: 40, maxHeight: '90%',
+   },
+   modalTitle: { fontSize: 20, fontWeight: 'bold', color: '#333', marginBottom: 16 },
+-  modalLabel: { fontSize: 13, color: '#999', marginBottom: 8, marginTop: 4 },
++  modalLabel: { fontSize: 13, color: '#999', marginBottom: 8, marginTop: 4, fontWeight: '600' },
++  row: { flexDirection: 'row', gap: 12 },
++  rowItemFlex: { flex: 1 },
++  rowItemAmount: { width: 110 },
+   textInput: {
+-    borderWidth: 2,
+-    borderColor: '#FF6CAB',
+-    borderRadius: 14,
+-    padding: 14,
+-    fontSize: 16,
+-    color: '#333',
+-    marginBottom: 16,
+-  },
+-  catScroll: { marginBottom: 20 },
+-  catChip: {
+-    alignItems: 'center',
+-    marginRight: 10,
+-    padding: 10,
+-    borderRadius: 14,
+-    borderWidth: 2,
+-    borderColor: '#F0F0F0',
+-    backgroundColor: '#FAFAFA',
+-    minWidth: 64,
++    borderWidth: 2, borderColor: '#FF6CAB', borderRadius: 14,
++    padding: 14, fontSize: 16, color: '#333', marginBottom: 12,
+   },
+-  catChipLabel: { fontSize: 11, color: '#999', marginTop: 4, fontWeight: '600' },
+   saveBtn: {
+-    borderRadius: 14,
+-    backgroundColor: '#FF6CAB',
+-    paddingVertical: 16,
+-    alignItems: 'center',
+-    marginBottom: 12,
+-    shadowColor: '#FF6CAB',
+-    shadowOpacity: 0.3,
+-    shadowRadius: 8,
+-    elevation: 4,
++    borderRadius: 14, backgroundColor: '#FF6CAB', paddingVertical: 16, alignItems: 'center', marginBottom: 12,
++    shadowColor: '#FF6CAB', shadowOpacity: 0.3, shadowRadius: 8, elevation: 4,
+   },
+   saveBtnText: { fontSize: 16, fontWeight: 'bold', color: '#fff' },
+   cancelBtn: { alignItems: 'center', padding: 12 },
+diff --git a/src/screens/HomeScreen.tsx b/src/screens/HomeScreen.tsx
+index b5e9390..bbceeff 100644
+--- a/src/screens/HomeScreen.tsx
++++ b/src/screens/HomeScreen.tsx
+@@ -21,15 +21,22 @@ import {
+ } from '../utils/storage';
+ import { parseExpenseText } from '../utils/parseExpense';
+ import { generateComment } from '../utils/aiComment';
+-import { CATEGORIES } from '../constants/categories';
++import { useCategories } from '../context/CategoryContext';
+ import MoniRobot from '../components/MoniRobot';
+ import CategoryIcon from '../components/CategoryIcon';
++import CategorySelector from '../components/CategorySelector';
++import CategoryEditorModal from '../components/CategoryEditorModal';
++import DatePickerField from '../components/DatePickerField';
+ 
+-export default function HomeScreen() {
++export default function HomeScreen({ navigation }: any) {
++  const { categories, getCategory, addCategory } = useCategories();
+   const [expenses, setExpenses] = useState<Expense[]>([]);
+   const [monthlyTotal, setMonthlyTotal] = useState(0);
+   const [modalVisible, setModalVisible] = useState(false);
+   const [inputText, setInputText] = useState('');
++  const [inputCategory, setInputCategory] = useState('other');
++  const [inputDate, setInputDate] = useState(new Date().toISOString());
++  const [catEditorOpen, setCatEditorOpen] = useState(false);
+   const [moniComment, setMoniComment] = useState('使ったお金を記録してね！\nボタンを押してみよう✨');
+ 
+   // ─── 月切り替え ───
+@@ -90,7 +97,7 @@ export default function HomeScreen() {
+       Alert.alert('入力してね', '金額を入力してください（例：コンビニ 500円）');
+       return;
+     }
+-    const { amount, label, category } = parseExpenseText(inputText);
++    const { amount, label } = parseExpenseText(inputText, categories);
+     if (!amount || amount <= 0) {
+       Alert.alert('金額が読み取れなかった💦', '「500円」や「コンビニ 800円」のように入力してね');
+       return;
+@@ -99,8 +106,8 @@ export default function HomeScreen() {
+       id: Date.now().toString(),
+       amount,
+       label: label || 'その他',
+-      category,
+-      date: new Date().toISOString(),
++      category: inputCategory,
++      date: inputDate, // ← 選択された日付
+       createdAt: new Date().toISOString(),
+     };
+     const updated = await addExpense(expense);
+@@ -124,10 +131,32 @@ export default function HomeScreen() {
+     setMonthlyTotal(newTotal);
+     setMoniComment(comment);
+     setInputText('');
++    setInputCategory('other');
++    setInputDate(new Date().toISOString());
+     setModalVisible(false);
+     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+   };
+ 
++  // 入力テキストが変わるたびカテゴリを自動推定（ユーザーは上書き可）
++  const handleInputChange = (text: string) => {
++    setInputText(text);
++    const { category } = parseExpenseText(text, categories);
++    setInputCategory(category);
++  };
++
++  const openRecordModal = () => {
++    setInputText('');
++    setInputCategory('other');
++    setInputDate(new Date().toISOString());
++    setModalVisible(true);
++  };
++
++  const handleAddCategory = async (data: { label: string; ionicon: string; color: string; bgColor: string }) => {
++    const cat = await addCategory({ ...data, icon: '🏷️' });
++    setInputCategory(cat.key);
++    setCatEditorOpen(false);
++  };
++
+   // ─── 予算保存 ───
+   const handleBudgetSave = async () => {
+     const val = parseInt(budgetInput.replace(/[^0-9]/g, ''), 10);
+@@ -229,7 +258,7 @@ export default function HomeScreen() {
+       {isCurrentMonth && (
+         <TouchableOpacity
+           style={styles.recordButton}
+-          onPress={() => setModalVisible(true)}
++          onPress={openRecordModal}
+           activeOpacity={0.8}
+         >
+           <Text style={styles.recordButtonText}>＋  使ったお金を記録</Text>
+@@ -244,10 +273,12 @@ export default function HomeScreen() {
+               <Text style={styles.sectionTitle}>
+                 {isCurrentMonth ? '最近の支出' : `${selectedMonth}月の支出`}
+               </Text>
+-              <Text style={styles.seeMore}>もっと見る ›</Text>
++              <TouchableOpacity onPress={() => navigation?.navigate('History')}>
++                <Text style={styles.seeMore}>もっと見る ›</Text>
++              </TouchableOpacity>
+             </View>
+             {recentExpenses.map((expense) => {
+-              const cat = CATEGORIES[expense.category as keyof typeof CATEGORIES] || CATEGORIES.other;
++              const cat = getCategory(expense.category);
+               const date = new Date(expense.date);
+               return (
+                 <View key={expense.id} style={styles.expenseItem}>
+@@ -281,27 +312,45 @@ export default function HomeScreen() {
+           style={styles.modalOverlay}
+         >
+           <View style={styles.modalContent}>
+-            <Text style={styles.modalTitle}>何に使ったか教えて！</Text>
+-            <Text style={styles.modalHint}>例：「コンビニ 500円」「ランチ 850円」「薬局 1000円」</Text>
+-            <TextInput
+-              style={styles.textInput}
+-              value={inputText}
+-              onChangeText={setInputText}
+-              placeholder="ここに入力してね"
+-              placeholderTextColor="#ccc"
+-              autoFocus
+-              returnKeyType="done"
+-              onSubmitEditing={handleRecord}
+-            />
+-            <TouchableOpacity style={styles.submitButton} onPress={handleRecord}>
+-              <Text style={styles.submitButtonText}>記録する ✓</Text>
+-            </TouchableOpacity>
+-            <TouchableOpacity
+-              style={styles.cancelButton}
+-              onPress={() => { setModalVisible(false); setInputText(''); }}
+-            >
+-              <Text style={styles.cancelButtonText}>キャンセル</Text>
+-            </TouchableOpacity>
++            <ScrollView showsVerticalScrollIndicator={false}>
++              <Text style={styles.modalTitle}>何に使ったか教えて！</Text>
++              <Text style={styles.modalHint}>例：「コンビニ 500円」「ランチ 850円」「薬局 1000円」</Text>
++              <TextInput
++                style={styles.textInput}
++                value={inputText}
++                onChangeText={handleInputChange}
++                placeholder="ここに入力してね"
++                placeholderTextColor="#ccc"
++                autoFocus
++                returnKeyType="done"
++                onSubmitEditing={handleRecord}
++              />
++
++              <Text style={styles.modalLabel}>日付</Text>
++              <View style={{ marginBottom: 16 }}>
++                <DatePickerField value={inputDate} onChange={setInputDate} />
++              </View>
++
++              <Text style={styles.modalLabel}>カテゴリ</Text>
++              <View style={{ marginBottom: 18 }}>
++                <CategorySelector
++                  categories={categories}
++                  selectedKey={inputCategory}
++                  onSelect={setInputCategory}
++                  onAddPress={() => setCatEditorOpen(true)}
++                />
++              </View>
++
++              <TouchableOpacity style={styles.submitButton} onPress={handleRecord}>
++                <Text style={styles.submitButtonText}>記録する ✓</Text>
++              </TouchableOpacity>
++              <TouchableOpacity
++                style={styles.cancelButton}
++                onPress={() => { setModalVisible(false); setInputText(''); }}
++              >
++                <Text style={styles.cancelButtonText}>キャンセル</Text>
++              </TouchableOpacity>
++            </ScrollView>
+           </View>
+         </KeyboardAvoidingView>
+       </Modal>
+@@ -343,6 +392,14 @@ export default function HomeScreen() {
+           </View>
+         </KeyboardAvoidingView>
+       </Modal>
++
++      {/* ─── カテゴリ追加モーダル ─── */}
++      <CategoryEditorModal
++        visible={catEditorOpen}
++        target={null}
++        onClose={() => setCatEditorOpen(false)}
++        onSave={handleAddCategory}
++      />
+     </View>
+   );
+ }
+@@ -535,9 +592,11 @@ const styles = StyleSheet.create({
+     borderTopRightRadius: 28,
+     padding: 24,
+     paddingBottom: 44,
++    maxHeight: '90%',
+   },
+   modalTitle: { fontSize: 20, fontWeight: 'bold', color: '#333', marginBottom: 8 },
+   modalHint: { fontSize: 13, color: '#999', marginBottom: 16 },
++  modalLabel: { fontSize: 13, color: '#999', marginBottom: 8, marginTop: 4, fontWeight: '600' },
+   textInput: {
+     borderWidth: 2,
+     borderColor: '#FF6CAB',
+diff --git a/src/screens/RecordScreen.tsx b/src/screens/RecordScreen.tsx
+index 0d8da6b..17cd4f7 100644
+--- a/src/screens/RecordScreen.tsx
++++ b/src/screens/RecordScreen.tsx
+@@ -11,73 +11,51 @@ import {
+ } from 'expo-speech-recognition';
+ import { addExpense } from '../utils/storage';
+ import { parseExpenseText } from '../utils/parseExpense';
+-import { CATEGORIES, CategoryConfig } from '../constants/categories';
+ import { Expense } from '../types';
+-import CategoryIcon from '../components/CategoryIcon';
++import { useCategories } from '../context/CategoryContext';
++import CategorySelector from '../components/CategorySelector';
++import CategoryEditorModal from '../components/CategoryEditorModal';
++import DatePickerField from '../components/DatePickerField';
+ 
+ const { height: SCREEN_HEIGHT } = Dimensions.get('window');
+ 
+-type Props = {
+-  navigation?: any;
+-};
+-
++type Props = { navigation?: any };
+ type RecordState = 'idle' | 'listening' | 'done';
+ 
+ export default function RecordScreen({ navigation }: Props) {
++  const { categories, addCategory } = useCategories();
++
+   const [state, setState] = useState<RecordState>('idle');
+   const [transcript, setTranscript] = useState('');
+   const [editText, setEditText] = useState('');
+   const [selectedCategory, setSelectedCategory] = useState('other');
+   const [isEditing, setIsEditing] = useState(false);
++  const [date, setDate] = useState(new Date().toISOString());
++  const [catEditorOpen, setCatEditorOpen] = useState(false);
++  const [savedFlash, setSavedFlash] = useState(false);
+ 
+   // ─── パルスアニメーション ───
+   const pulseAnim = useRef(new Animated.Value(1)).current;
+   const pulseLoop = useRef<Animated.CompositeAnimation | null>(null);
+-
+-  // ─── 確定ボタン・カテゴリのフェードイン ───
+   const confirmAnim = useRef(new Animated.Value(0)).current;
+ 
+   const startPulse = () => {
+     pulseLoop.current = Animated.loop(
+       Animated.sequence([
+-        Animated.timing(pulseAnim, {
+-          toValue: 1.25,
+-          duration: 700,
+-          easing: Easing.inOut(Easing.ease),
+-          useNativeDriver: true,
+-        }),
+-        Animated.timing(pulseAnim, {
+-          toValue: 1,
+-          duration: 700,
+-          easing: Easing.inOut(Easing.ease),
+-          useNativeDriver: true,
+-        }),
++        Animated.timing(pulseAnim, { toValue: 1.25, duration: 700, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
++        Animated.timing(pulseAnim, { toValue: 1, duration: 700, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+       ])
+     );
+     pulseLoop.current.start();
+   };
+-
+   const stopPulse = () => {
+     pulseLoop.current?.stop();
+-    Animated.timing(pulseAnim, {
+-      toValue: 1,
+-      duration: 200,
+-      useNativeDriver: true,
+-    }).start();
++    Animated.timing(pulseAnim, { toValue: 1, duration: 200, useNativeDriver: true }).start();
+   };
+-
+   const showConfirm = () => {
+-    Animated.spring(confirmAnim, {
+-      toValue: 1,
+-      useNativeDriver: true,
+-      tension: 60,
+-      friction: 8,
+-    }).start();
+-  };
+-
+-  const hideConfirm = () => {
+-    confirmAnim.setValue(0);
++    Animated.spring(confirmAnim, { toValue: 1, useNativeDriver: true, tension: 60, friction: 8 }).start();
+   };
++  const hideConfirm = () => { confirmAnim.setValue(0); };
+ 
+   // ─── 音声認識イベント ───
+   useSpeechRecognitionEvent('start', () => {
+@@ -85,25 +63,18 @@ export default function RecordScreen({ navigation }: Props) {
+     startPulse();
+     hideConfirm();
+   });
+-
+   useSpeechRecognitionEvent('end', () => {
+     stopPulse();
+-    if (transcript) {
+-      setState('done');
+-      showConfirm();
+-    } else {
+-      setState('idle');
+-    }
++    if (transcript) { setState('done'); showConfirm(); }
++    else { setState('idle'); }
+   });
+-
+   useSpeechRecognitionEvent('result', (event) => {
+     const text = event.results[0]?.transcript ?? '';
+     setTranscript(text);
+     setEditText(text);
+-    const { category } = parseExpenseText(text);
++    const { category } = parseExpenseText(text, categories);
+     setSelectedCategory(category);
+   });
+-
+   useSpeechRecognitionEvent('error', (event) => {
+     stopPulse();
+     setState('idle');
+@@ -112,29 +83,21 @@ export default function RecordScreen({ navigation }: Props) {
+     }
+   });
+ 
+-  // ─── マイク開始 ───
+   const handleStartListening = async () => {
+     const result = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
+     if (!result.granted) {
+-      Alert.alert(
+-        'マイクの許可が必要です',
+-        '設定アプリ → Moni → マイク をオンにしてください'
+-      );
++      Alert.alert('マイクの許可が必要です', '設定アプリ → Moni → マイク をオンにしてください');
+       return;
+     }
+     setTranscript('');
+     setEditText('');
+     setState('idle');
++    setSavedFlash(false);
+     hideConfirm();
+-    ExpoSpeechRecognitionModule.start({
+-      lang: 'ja-JP',
+-      interimResults: true,
+-      continuous: false,
+-    });
++    ExpoSpeechRecognitionModule.start({ lang: 'ja-JP', interimResults: true, continuous: false });
+     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+   };
+ 
+-  // ─── マイク停止 ───
+   const handleStopListening = () => {
+     ExpoSpeechRecognitionModule.stop();
+     stopPulse();
+@@ -147,7 +110,7 @@ export default function RecordScreen({ navigation }: Props) {
+       Alert.alert('入力してね', '音声で話すか、テキストを入力してください');
+       return;
+     }
+-    const { amount, label } = parseExpenseText(text);
++    const { amount, label } = parseExpenseText(text, categories);
+     if (!amount || amount <= 0) {
+       Alert.alert('金額が読み取れなかった💦', '「コンビニ 500円」のように話してみてね');
+       return;
+@@ -157,35 +120,36 @@ export default function RecordScreen({ navigation }: Props) {
+       amount,
+       label: label || 'その他',
+       category: selectedCategory,
+-      date: new Date().toISOString(),
++      date, // ← 選択された日付
+       createdAt: new Date().toISOString(),
+     };
+     await addExpense(expense);
+     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
++
++    // 画面遷移せず、その場でリセット→続けて入力できる
+     setTranscript('');
+     setEditText('');
+     setSelectedCategory('other');
++    setDate(new Date().toISOString());
+     setState('idle');
+     hideConfirm();
+-    Alert.alert('記録したよ！', `${label || 'その他'} ¥${amount.toLocaleString()} を記録しました`, [
+-      { text: 'OK' },
+-    ]);
++    setSavedFlash(true);
++    setTimeout(() => setSavedFlash(false), 2000);
++  };
++
++  // ─── カテゴリ追加 ───
++  const handleAddCategory = async (data: { label: string; ionicon: string; color: string; bgColor: string }) => {
++    const cat = await addCategory({ ...data, icon: '🏷️' });
++    setSelectedCategory(cat.key);
++    setCatEditorOpen(false);
+   };
+ 
+   const isListening = state === 'listening';
+   const hasDraft = state === 'done' || (editText.length > 0);
+ 
+-  // 確定ボタンのアニメーションスタイル
+   const confirmAnimStyle = {
+     opacity: confirmAnim,
+-    transform: [
+-      {
+-        translateY: confirmAnim.interpolate({
+-          inputRange: [0, 1],
+-          outputRange: [20, 0],
+-        }),
+-      },
+-    ],
++    transform: [{ translateY: confirmAnim.interpolate({ inputRange: [0, 1], outputRange: [20, 0] }) }],
+   };
+ 
+   return (
+@@ -196,112 +160,106 @@ export default function RecordScreen({ navigation }: Props) {
+         <Text style={styles.headerSub}>支出を入力</Text>
+       </View>
+ 
+-      {/* ─── ヒント ─── */}
+-      <Text style={styles.hint}>
+-        <Text style={styles.hintBold}>「コンビニ 500円」</Text>
+-        <Text>と話すだけ！</Text>
+-      </Text>
+-
+-      {/* ─── マイクボタン ─── */}
+-      <View style={styles.micArea}>
+-        <Animated.View
+-          style={[
+-            styles.pulseRing,
+-            { transform: [{ scale: pulseAnim }], opacity: isListening ? 0.35 : 0 },
+-          ]}
+-        />
+-        <TouchableOpacity
+-          style={[styles.micButton, isListening && styles.micButtonActive]}
+-          onPress={isListening ? handleStopListening : handleStartListening}
+-          activeOpacity={0.85}
+-        >
+-          <Ionicons
+-            name={isListening ? 'stop' : 'mic'}
+-            size={40}
+-            color={isListening ? '#fff' : '#FF6CAB'}
++      <ScrollView
++        style={styles.scroll}
++        contentContainerStyle={styles.scrollContent}
++        showsVerticalScrollIndicator={false}
++        keyboardShouldPersistTaps="handled"
++      >
++        {/* ─── ヒント ─── */}
++        <Text style={styles.hint}>
++          <Text style={styles.hintBold}>「コンビニ 500円」</Text>
++          <Text>と話すだけ！</Text>
++        </Text>
++
++        {/* ─── マイクボタン ─── */}
++        <View style={styles.micArea}>
++          <Animated.View
++            style={[styles.pulseRing, { transform: [{ scale: pulseAnim }], opacity: isListening ? 0.35 : 0 }]}
+           />
+-        </TouchableOpacity>
+-      </View>
+-
+-      {/* ─── 状態テキスト ─── */}
+-      <Text style={[styles.statusText, isListening && styles.statusTextActive]}>
+-        {isListening
+-          ? '音声を認識中...'
+-          : hasDraft
+-          ? 'タップして再録音'
+-          : 'マイクをタップして話す'}
+-      </Text>
+-
+-      {/* ─── 認識後エリア（確定ボタン＋認識結果＋カテゴリ）─── */}
+-      {hasDraft && (
+-        <Animated.View style={[styles.draftArea, confirmAnimStyle]}>
+-          {/* 確定ボタン（マイクの直下に配置） */}
+-          <TouchableOpacity style={styles.confirmBtn} onPress={handleConfirm}>
+-            <Ionicons name="checkmark-circle" size={22} color="#fff" />
+-            <Text style={styles.confirmBtnText}>  入力を確定する</Text>
++          <TouchableOpacity
++            style={[styles.micButton, isListening && styles.micButtonActive]}
++            onPress={isListening ? handleStopListening : handleStartListening}
++            activeOpacity={0.85}
++          >
++            <Ionicons name={isListening ? 'stop' : 'mic'} size={40} color={isListening ? '#fff' : '#FF6CAB'} />
+           </TouchableOpacity>
++        </View>
+ 
+-          {/* 認識結果テキスト */}
+-          <View style={styles.transcriptBox}>
+-            <Text style={styles.transcriptLabel}>認識した内容</Text>
+-            {isEditing ? (
+-              <TextInput
+-                style={styles.transcriptInput}
+-                value={editText}
+-                onChangeText={setEditText}
+-                autoFocus
+-                onBlur={() => setIsEditing(false)}
+-                returnKeyType="done"
+-              />
+-            ) : (
+-              <TouchableOpacity onPress={() => setIsEditing(true)} style={styles.transcriptRow}>
+-                <Text style={styles.transcriptText}>
+-                  {editText || transcript || '　'}
+-                </Text>
+-                <Ionicons name="pencil-outline" size={18} color="#FF6CAB" />
+-              </TouchableOpacity>
+-            )}
++        {/* ─── 状態テキスト / 保存フラッシュ ─── */}
++        {savedFlash ? (
++          <View style={styles.savedFlash}>
++            <Ionicons name="checkmark-circle" size={18} color="#4ECDC4" />
++            <Text style={styles.savedFlashText}>  記録したよ！続けて入力できるよ</Text>
+           </View>
+-
+-          {/* カテゴリ選択（コンパクト） */}
+-          <Text style={styles.catTitle}>カテゴリを選択</Text>
+-          <View style={styles.catGrid}>
+-            {(Object.entries(CATEGORIES) as [string, CategoryConfig][]).map(([key, cat]) => (
+-              <TouchableOpacity
+-                key={key}
+-                style={[
+-                  styles.catItem,
+-                  selectedCategory === key && {
+-                    borderColor: cat.color,
+-                    backgroundColor: cat.bgColor,
+-                  },
+-                ]}
+-                onPress={() => setSelectedCategory(key)}
+-              >
+-                <CategoryIcon category={cat} size={32} />
+-                <Text style={[
+-                  styles.catItemLabel,
+-                  selectedCategory === key && { color: cat.color, fontWeight: '700' },
+-                ]}>
+-                  {cat.label}
+-                </Text>
+-              </TouchableOpacity>
+-            ))}
+-          </View>
+-        </Animated.View>
+-      )}
++        ) : (
++          <Text style={[styles.statusText, isListening && styles.statusTextActive]}>
++            {isListening ? '音声を認識中...' : hasDraft ? 'タップして再録音' : 'マイクをタップして話す'}
++          </Text>
++        )}
++
++        {/* ─── 認識後エリア ─── */}
++        {hasDraft && (
++          <Animated.View style={[styles.draftArea, confirmAnimStyle]}>
++            {/* 確定ボタン */}
++            <TouchableOpacity style={styles.confirmBtn} onPress={handleConfirm}>
++              <Ionicons name="checkmark-circle" size={22} color="#fff" />
++              <Text style={styles.confirmBtnText}>  入力を確定する</Text>
++            </TouchableOpacity>
++
++            {/* 認識結果 */}
++            <View style={styles.card}>
++              <Text style={styles.cardLabel}>認識した内容</Text>
++              {isEditing ? (
++                <TextInput
++                  style={styles.transcriptInput}
++                  value={editText}
++                  onChangeText={setEditText}
++                  autoFocus
++                  onBlur={() => setIsEditing(false)}
++                  returnKeyType="done"
++                />
++              ) : (
++                <TouchableOpacity onPress={() => setIsEditing(true)} style={styles.transcriptRow}>
++                  <Text style={styles.transcriptText}>{editText || transcript || '　'}</Text>
++                  <Ionicons name="pencil-outline" size={18} color="#FF6CAB" />
++                </TouchableOpacity>
++              )}
++            </View>
++
++            {/* 日付 */}
++            <View style={styles.card}>
++              <Text style={styles.cardLabel}>日付</Text>
++              <DatePickerField value={date} onChange={setDate} />
++            </View>
++
++            {/* カテゴリ */}
++            <View style={styles.card}>
++              <Text style={styles.cardLabel}>カテゴリ</Text>
++              <CategorySelector
++                categories={categories}
++                selectedKey={selectedCategory}
++                onSelect={setSelectedCategory}
++                onAddPress={() => setCatEditorOpen(true)}
++              />
++            </View>
++          </Animated.View>
++        )}
++      </ScrollView>
++
++      <CategoryEditorModal
++        visible={catEditorOpen}
++        target={null}
++        onClose={() => setCatEditorOpen(false)}
++        onSave={handleAddCategory}
++      />
+     </View>
+   );
+ }
+ 
+ const styles = StyleSheet.create({
+-  container: {
+-    flex: 1,
+-    backgroundColor: '#FFF5F8',
+-    alignItems: 'center',
+-  },
++  container: { flex: 1, backgroundColor: '#FFF5F8' },
+ 
+-  // ─── ヘッダー ───
+   header: {
+     width: '100%',
+     alignItems: 'center',
+@@ -310,164 +268,56 @@ const styles = StyleSheet.create({
+     backgroundColor: '#FF6CAB',
+     borderBottomLeftRadius: 32,
+     borderBottomRightRadius: 32,
+-    marginBottom: 18,
+-  },
+-  logoText: {
+-    fontSize: 28,
+-    fontStyle: 'italic',
+-    fontWeight: '800',
+-    color: '#fff',
+-    letterSpacing: 2,
+-  },
+-  headerSub: {
+-    fontSize: 13,
+-    color: 'rgba(255,255,255,0.85)',
+-    marginTop: 2,
+   },
++  logoText: { fontSize: 28, fontStyle: 'italic', fontWeight: '800', color: '#fff', letterSpacing: 2 },
++  headerSub: { fontSize: 13, color: 'rgba(255,255,255,0.85)', marginTop: 2 },
+ 
+-  // ─── ヒント ───
+-  hint: {
+-    fontSize: 17,
+-    color: '#333',
+-    marginBottom: 20,
+-    textAlign: 'center',
+-  },
+-  hintBold: {
+-    color: '#FF6CAB',
+-    fontWeight: '800',
+-  },
++  scroll: { flex: 1, width: '100%' },
++  scrollContent: { alignItems: 'center', paddingTop: 18, paddingBottom: 40 },
+ 
+-  // ─── マイク ───
+-  micArea: {
+-    width: 120,
+-    height: 120,
+-    alignItems: 'center',
+-    justifyContent: 'center',
+-    marginBottom: 12,
+-  },
+-  pulseRing: {
+-    position: 'absolute',
+-    width: 120,
+-    height: 120,
+-    borderRadius: 60,
+-    backgroundColor: '#FF6CAB',
+-  },
++  hint: { fontSize: 17, color: '#333', marginBottom: 18, textAlign: 'center' },
++  hintBold: { color: '#FF6CAB', fontWeight: '800' },
++
++  micArea: { width: 120, height: 120, alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
++  pulseRing: { position: 'absolute', width: 120, height: 120, borderRadius: 60, backgroundColor: '#FF6CAB' },
+   micButton: {
+-    width: 84,
+-    height: 84,
+-    borderRadius: 42,
+-    backgroundColor: '#fff',
+-    alignItems: 'center',
+-    justifyContent: 'center',
+-    shadowColor: '#FF6CAB',
+-    shadowOpacity: 0.25,
+-    shadowRadius: 12,
+-    shadowOffset: { width: 0, height: 4 },
+-    elevation: 8,
+-    borderWidth: 3,
+-    borderColor: '#FFD6EA',
+-  },
+-  micButtonActive: {
+-    backgroundColor: '#FF6CAB',
+-    borderColor: '#FF6CAB',
++    width: 84, height: 84, borderRadius: 42, backgroundColor: '#fff',
++    alignItems: 'center', justifyContent: 'center',
++    shadowColor: '#FF6CAB', shadowOpacity: 0.25, shadowRadius: 12, shadowOffset: { width: 0, height: 4 },
++    elevation: 8, borderWidth: 3, borderColor: '#FFD6EA',
+   },
++  micButtonActive: { backgroundColor: '#FF6CAB', borderColor: '#FF6CAB' },
+ 
+-  // ─── ステータス ───
+-  statusText: {
+-    fontSize: 13,
+-    color: '#aaa',
+-    marginBottom: 12,
+-  },
+-  statusTextActive: {
+-    color: '#FF6CAB',
+-    fontWeight: '600',
++  statusText: { fontSize: 13, color: '#aaa', marginBottom: 12 },
++  statusTextActive: { color: '#FF6CAB', fontWeight: '600' },
++  savedFlash: {
++    flexDirection: 'row', alignItems: 'center', marginBottom: 12,
++    backgroundColor: '#E0F7F6', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20,
+   },
++  savedFlashText: { fontSize: 13, color: '#2BAF9F', fontWeight: '700' },
+ 
+-  // ─── 認識後エリア全体 ───
+-  draftArea: {
+-    width: '100%',
+-    alignItems: 'center',
+-  },
++  draftArea: { width: '100%', alignItems: 'center' },
+ 
+-  // ─── 確定ボタン（マイクの直下） ───
+   confirmBtn: {
+-    flexDirection: 'row',
+-    alignItems: 'center',
+-    justifyContent: 'center',
+-    width: '88%',
+-    backgroundColor: '#FF6CAB',
+-    borderRadius: 18,
+-    paddingVertical: 15,
+-    marginBottom: 14,
+-    shadowColor: '#FF6CAB',
+-    shadowOpacity: 0.35,
+-    shadowRadius: 10,
+-    shadowOffset: { width: 0, height: 4 },
+-    elevation: 6,
++    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
++    width: '88%', backgroundColor: '#FF6CAB', borderRadius: 18, paddingVertical: 15, marginBottom: 14,
++    shadowColor: '#FF6CAB', shadowOpacity: 0.35, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 6,
+   },
+   confirmBtnText: { fontSize: 17, fontWeight: 'bold', color: '#fff' },
+ 
+-  // ─── 認識結果 ───
+-  transcriptBox: {
++  card: {
+     width: '88%',
+     backgroundColor: '#fff',
+     borderRadius: 16,
+     padding: 14,
+     marginBottom: 14,
+-    shadowColor: '#000',
+-    shadowOpacity: 0.06,
+-    shadowRadius: 8,
+-    elevation: 3,
+-  },
+-  transcriptLabel: { fontSize: 11, color: '#aaa', marginBottom: 4 },
+-  transcriptRow: {
+-    flexDirection: 'row',
+-    alignItems: 'center',
+-    justifyContent: 'space-between',
++    shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 8, elevation: 3,
+   },
++  cardLabel: { fontSize: 11, color: '#aaa', marginBottom: 8 },
++  transcriptRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+   transcriptText: { fontSize: 19, color: '#333', fontWeight: '600', flex: 1 },
+   transcriptInput: {
+-    fontSize: 19,
+-    color: '#333',
+-    fontWeight: '600',
+-    borderBottomWidth: 2,
+-    borderBottomColor: '#FF6CAB',
+-    paddingBottom: 4,
+-  },
+-
+-  // ─── カテゴリ（コンパクト） ───
+-  catTitle: {
+-    fontSize: 14,
+-    fontWeight: '700',
+-    color: '#333',
+-    alignSelf: 'flex-start',
+-    marginLeft: '6%',
+-    marginBottom: 8,
+-  },
+-  catGrid: {
+-    flexDirection: 'row',
+-    flexWrap: 'wrap',
+-    justifyContent: 'center',
+-    width: '92%',
+-    gap: 8,
+-    marginBottom: 8,
+-  },
+-  catItem: {
+-    width: '13%',
+-    minWidth: 48,
+-    alignItems: 'center',
+-    paddingVertical: 8,
+-    paddingHorizontal: 4,
+-    borderRadius: 14,
+-    borderWidth: 2,
+-    borderColor: '#F0F0F0',
+-    backgroundColor: '#fff',
+-  },
+-  catItemLabel: {
+-    fontSize: 10,
+-    color: '#555',
+-    marginTop: 3,
+-    fontWeight: '500',
+-    textAlign: 'center',
++    fontSize: 19, color: '#333', fontWeight: '600',
++    borderBottomWidth: 2, borderBottomColor: '#FF6CAB', paddingBottom: 4,
+   },
+ });
+diff --git a/src/screens/ReportScreen.tsx b/src/screens/ReportScreen.tsx
+index 24e9335..b833cde 100644
+--- a/src/screens/ReportScreen.tsx
++++ b/src/screens/ReportScreen.tsx
+@@ -5,12 +5,15 @@ import {
+ import { useFocusEffect } from '@react-navigation/native';
+ import { Ionicons } from '@expo/vector-icons';
+ import { loadExpenses, getMonthlyTotal, getMonthlyExpenses } from '../utils/storage';
+-import { CATEGORIES } from '../constants/categories';
++import { useCategories } from '../context/CategoryContext';
+ import { Expense } from '../types';
+ import CategoryIcon from '../components/CategoryIcon';
++import ManageCategoriesModal from '../components/ManageCategoriesModal';
+ 
+ export default function ReportScreen() {
++  const { getCategory } = useCategories();
+   const [expenses, setExpenses] = useState<Expense[]>([]);
++  const [manageOpen, setManageOpen] = useState(false);
+ 
+   const now = new Date();
+   const [selectedYear, setSelectedYear] = useState(now.getFullYear());
+@@ -78,6 +81,9 @@ export default function ReportScreen() {
+     <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
+       {/* ─── ヘッダー ─── */}
+       <View style={styles.header}>
++        <TouchableOpacity style={styles.gearBtn} onPress={() => setManageOpen(true)}>
++          <Ionicons name="settings-outline" size={22} color="#FF6CAB" />
++        </TouchableOpacity>
+         <Text style={styles.headerTitle}>月次レポート</Text>
+ 
+         {/* 月切り替え */}
+@@ -160,7 +166,7 @@ export default function ReportScreen() {
+             <Text style={styles.sectionTitle}>  カテゴリ別支出</Text>
+           </View>
+           {sortedCategories.map(([key, amount]) => {
+-            const cat = CATEGORIES[key as keyof typeof CATEGORIES] || CATEGORIES.other;
++            const cat = getCategory(key);
+             const pct = total > 0 ? Math.round((amount / total) * 100) : 0;
+             return (
+               <View key={key} style={styles.categoryRow}>
+@@ -199,6 +205,8 @@ export default function ReportScreen() {
+       )}
+ 
+       <View style={{ height: 40 }} />
++
++      <ManageCategoriesModal visible={manageOpen} onClose={() => setManageOpen(false)} />
+     </ScrollView>
+   );
+ }
+@@ -222,6 +230,13 @@ const styles = StyleSheet.create({
+     color: '#333',
+     marginBottom: 14,
+   },
++  gearBtn: {
++    position: 'absolute',
++    right: 16,
++    top: 54,
++    padding: 8,
++    zIndex: 10,
++  },
+   monthSelector: {
+     flexDirection: 'row',
+     alignItems: 'center',
+diff --git a/src/types/index.ts b/src/types/index.ts
+index 4644cef..675349d 100644
+--- a/src/types/index.ts
++++ b/src/types/index.ts
+@@ -7,6 +7,7 @@ export interface Expense {
+   createdAt: string;
+ }
+ 
++// デフォルトカテゴリのキー（後方互換のために残す）
+ export type CategoryKey =
+   | 'food'
+   | 'transport'
+@@ -15,3 +16,19 @@ export type CategoryKey =
+   | 'entertainment'
+   | 'shopping'
+   | 'other';
++
++/**
++ * カテゴリ1件分の設定。
++ * ユーザーが追加・編集できるようになったため、定数ではなく
++ * AsyncStorage に保存される動的データとして扱う。
++ */
++export interface Category {
++  key: string;        // 一意なキー（デフォルトは 'food' 等、ユーザー追加は 'cat_xxx'）
++  label: string;      // 表示名
++  icon: string;       // 絵文字（後方互換用）
++  ionicon: string;    // @expo/vector-icons Ionicons アイコン名
++  color: string;      // アクセントカラー
++  bgColor: string;    // アイコン背景色
++  keywords?: string[]; // 音声自動判定用キーワード
++  isDefault?: boolean; // デフォルトカテゴリかどうか（削除可否の判定用）
++}
+diff --git a/src/utils/categoryStorage.ts b/src/utils/categoryStorage.ts
+new file mode 100644
+index 0000000..f2e5cbe
+--- /dev/null
++++ b/src/utils/categoryStorage.ts
+@@ -0,0 +1,74 @@
++import AsyncStorage from '@react-native-async-storage/async-storage';
++import { Category } from '../types';
++import { DEFAULT_CATEGORIES } from '../constants/categories';
++
++const CATEGORIES_KEY = 'moni_categories';
++
++/**
++ * 保存済みカテゴリを読み込む。
++ * 未保存（初回起動）ならデフォルトを書き込んで返す。
++ */
++export async function loadCategories(): Promise<Category[]> {
++  try {
++    const json = await AsyncStorage.getItem(CATEGORIES_KEY);
++    if (!json) {
++      await AsyncStorage.setItem(CATEGORIES_KEY, JSON.stringify(DEFAULT_CATEGORIES));
++      return DEFAULT_CATEGORIES;
++    }
++    const parsed = JSON.parse(json) as Category[];
++    if (!Array.isArray(parsed) || parsed.length === 0) {
++      return DEFAULT_CATEGORIES;
++    }
++    // 'その他' が消えていたら補完（フォールバックの受け皿として必須）
++    if (!parsed.some((c) => c.key === 'other')) {
++      const other = DEFAULT_CATEGORIES.find((c) => c.key === 'other')!;
++      parsed.push(other);
++    }
++    return parsed;
++  } catch {
++    return DEFAULT_CATEGORIES;
++  }
++}
++
++export async function saveCategories(categories: Category[]): Promise<void> {
++  await AsyncStorage.setItem(CATEGORIES_KEY, JSON.stringify(categories));
++}
++
++/** カテゴリを追加する */
++export async function addCategory(category: Category): Promise<Category[]> {
++  const current = await loadCategories();
++  // 'その他' の手前に挿入して、末尾は常に 'その他' にする
++  const otherIndex = current.findIndex((c) => c.key === 'other');
++  const next = [...current];
++  if (otherIndex >= 0) {
++    next.splice(otherIndex, 0, category);
++  } else {
++    next.push(category);
++  }
++  await saveCategories(next);
++  return next;
++}
++
++/** カテゴリを更新する（名前・色・アイコン） */
++export async function updateCategory(updated: Category): Promise<Category[]> {
++  const current = await loadCategories();
++  const next = current.map((c) => (c.key === updated.key ? { ...c, ...updated } : c));
++  await saveCategories(next);
++  return next;
++}
++
++/** カテゴリを削除する（'その他' は削除不可） */
++export async function deleteCategory(key: string): Promise<Category[]> {
++  if (key === 'other') {
++    return loadCategories();
++  }
++  const current = await loadCategories();
++  const next = current.filter((c) => c.key !== key);
++  await saveCategories(next);
++  return next;
++}
++
++/** 新規カテゴリ用の一意キーを生成 */
++export function generateCategoryKey(): string {
++  return `cat_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
++}
+diff --git a/src/utils/parseExpense.ts b/src/utils/parseExpense.ts
+index 81b07c0..a25df48 100644
+--- a/src/utils/parseExpense.ts
++++ b/src/utils/parseExpense.ts
+@@ -1,5 +1,5 @@
+-import { CategoryKey } from '../types';
+-import { CATEGORY_KEYWORDS } from '../constants/categories';
++import { Category } from '../types';
++import { DEFAULT_CATEGORIES } from '../constants/categories';
+ 
+ export function parseAmount(text: string): number | null {
+   // 数字+円 or 数字のみ を抽出
+@@ -19,22 +19,30 @@ export function parseLabel(text: string): string {
+   return cleaned || 'その他';
+ }
+ 
+-export function detectCategory(text: string): CategoryKey {
++/**
++ * テキストからカテゴリキーを推定する。
++ * categories を渡すとユーザー追加カテゴリのキーワードも判定対象になる。
++ * 未指定時はデフォルトカテゴリで判定する。
++ */
++export function detectCategory(text: string, categories: Category[] = DEFAULT_CATEGORIES): string {
+   const lower = text.toLowerCase();
+-  for (const [key, keywords] of Object.entries(CATEGORY_KEYWORDS)) {
+-    if (key === 'other') continue;
+-    for (const kw of keywords) {
+-      if (lower.includes(kw.toLowerCase())) {
+-        return key as CategoryKey;
++  for (const cat of categories) {
++    if (cat.key === 'other') continue;
++    for (const kw of cat.keywords ?? []) {
++      if (kw && lower.includes(kw.toLowerCase())) {
++        return cat.key;
+       }
+     }
+   }
+   return 'other';
+ }
+ 
+-export function parseExpenseText(text: string): { amount: number | null; label: string; category: CategoryKey } {
++export function parseExpenseText(
++  text: string,
++  categories: Category[] = DEFAULT_CATEGORIES
++): { amount: number | null; label: string; category: string } {
+   const amount = parseAmount(text);
+   const label = parseLabel(text);
+-  const category = detectCategory(text);
++  const category = detectCategory(text, categories);
+   return { amount, label, category };
+ }
+-- 
+2.43.0
+

@@ -10,12 +10,15 @@ import RecordScreen from './src/screens/RecordScreen';
 import HistoryScreen from './src/screens/HistoryScreen';
 import ReportScreen from './src/screens/ReportScreen';
 import { CategoryProvider } from './src/context/CategoryContext';
+import { ThemeProvider, useTheme } from './src/context/ThemeContext';
+import { TagProvider } from './src/context/TagContext';
 
 const Tab = createBottomTabNavigator();
 
-export default function App() {
+function AppNavigator() {
+  const { theme } = useTheme();
+
   return (
-    <CategoryProvider>
     <NavigationContainer>
       <StatusBar style="light" />
       <Tab.Navigator
@@ -29,7 +32,7 @@ export default function App() {
             paddingBottom: 20,
             paddingTop: 8,
           },
-          tabBarActiveTintColor: '#FF6CAB',
+          tabBarActiveTintColor: theme.primary,
           tabBarInactiveTintColor: '#C0C0C0',
           tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
         }}
@@ -50,16 +53,19 @@ export default function App() {
           options={{
             tabBarLabel: '記録する',
             tabBarIcon: ({ focused, size }) => (
-              // 中央の目立つ丸ボタン
-              <View style={[styles.recordTabIcon, focused && styles.recordTabIconActive]}>
+              <View style={[
+                styles.recordTabIcon,
+                { borderColor: theme.primary, backgroundColor: theme.bgLight },
+                focused && { backgroundColor: theme.primary },
+              ]}>
                 <Ionicons
                   name="mic"
                   size={(size ?? 24) - 2}
-                  color={focused ? '#fff' : '#FF6CAB'}
+                  color={focused ? '#fff' : theme.primary}
                 />
               </View>
             ),
-            tabBarLabelStyle: { fontSize: 11, fontWeight: '700', color: '#FF6CAB' },
+            tabBarLabelStyle: { fontSize: 11, fontWeight: '700' },
           }}
         />
         <Tab.Screen
@@ -84,7 +90,18 @@ export default function App() {
         />
       </Tab.Navigator>
     </NavigationContainer>
-    </CategoryProvider>
+  );
+}
+
+export default function App() {
+  return (
+    <ThemeProvider>
+      <TagProvider>
+        <CategoryProvider>
+          <AppNavigator />
+        </CategoryProvider>
+      </TagProvider>
+    </ThemeProvider>
   );
 }
 
@@ -93,15 +110,9 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: '#FFE0F0',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 2,
     borderWidth: 2,
-    borderColor: '#FF6CAB',
-  },
-  recordTabIconActive: {
-    backgroundColor: '#FF6CAB',
-    borderColor: '#FF6CAB',
   },
 });
